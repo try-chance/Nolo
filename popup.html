@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <link rel="stylesheet" href="popup.css">
+</head>
+
+<body>
+  <div class="container">
+    <div class="header">
+      <h2>🚫 极简屏蔽</h2>
+      <label class="switch">
+        <input type="checkbox" id="globalToggle">
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <div class="input-group">
+      <input type="text" id="siteInput" placeholder="输入域名 (如: baidu.com)">
+      <button type="button" id="addBtn">添加</button>
+    </div>
+
+    <ul id="siteList"></ul>
+  </div>
+  <script src="popup.js"></script>
+</body>
+
+</html>
