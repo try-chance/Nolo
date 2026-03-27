@@ -1,0 +1,7 @@
+{
+	"name": "nolo",
+	"private": true,
+	"scripts": {
+		"test": "node --test --experimental-test-isolation=none"
+	}
+}
