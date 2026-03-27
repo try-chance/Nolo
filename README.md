@@ -13,13 +13,13 @@ A lightweight Chrome Extension utilizing Declarative Net Request (DNR) to help y
 ## Preview
 
 <div align="center">
-<img width="360" alt="Nolo Popup" src="https://github.com/user-attachments/assets/d3b9cc9a-7f94-441c-8596-ff5e13e80738" />
+<img width="320" alt="Nolo Popup" src="https://github.com/user-attachments/assets/b06b6629-dccb-41e6-b0b8-752725b196e7" />
 </div>
 
 <br />
 
 <div align="center">
-<img width="100%" alt="Nolo Blocked Page" src="https://github.com/user-attachments/assets/63b64b99-4147-44e5-b465-ea77b05575fc" />
+<img width="920" alt="Nolo Blocked Page" src="https://github.com/user-attachments/assets/f84cecac-e714-4a07-a8b1-5785791f6604" />
 </div>
 
 ## Build & Install
