@@ -54,6 +54,13 @@ h2 {
 	gap: 8px;
 }
 
+.title-icon {
+	width: 18px;
+	height: 18px;
+	flex-shrink: 0;
+	display: block;
+}
+
 .input-help {
 	margin: 0 0 16px 4px;
 	color: #9ca3af;
