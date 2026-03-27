@@ -3,56 +3,33 @@
 
 <head>
     <meta charset="UTF-8">
-    <style>
-        body {
-            background: #f0f2f5;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            height: 100vh;
-            margin: 0;
-            font-family: 'PingFang SC', sans-serif;
-        }
-
-        .card {
-            background: white;
-            padding: 40px;
-            border-radius: 20px;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
-            text-align: center;
-        }
-
-        h1 {
-            color: #ff4d4f;
-            font-size: 48px;
-            margin-bottom: 10px;
-        }
-
-        p {
-            color: #555;
-            font-size: 18px;
-        }
-
-        .btn {
-            margin-top: 20px;
-            padding: 10px 25px;
-            background: #1890ff;
-            color: white;
-            text-decoration: none;
-            border-radius: 5px;
-            display: inline-block;
-        }
-    </style>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nolo Blocked</title>
+    <link rel="stylesheet" href="blocked.css">
 </head>
 
 <body>
-    <div class="card">
-        <h1>🚫 停止摸鱼！</h1>
-        <p>这个网站已被你亲自封印。</p>
-        <p><i>“种一棵树最好的时间是十年前，其次是现在。”</i></p>
-        <a href="https://www.google.com" class="btn">去搜点有用的</a>
-    </div>
+    <main class="card">
+        <h1><img src="icon48.png" alt="" class="title-icon">此页面已被拦截</h1>
+        <p class="lead">当前规则阻止了这次访问。</p>
+
+        <div class="details">
+            <div class="detail-card">
+                <span class="label">命中的 urlFilter</span>
+                <code id="matchedFilter">加载中...</code>
+            </div>
+
+            <div class="detail-card">
+                <span class="label">当前被拦截地址</span>
+                <code id="blockedUrl">加载中...</code>
+            </div>
+        </div>
+
+        <p id="blockedHint" class="hint">正在读取本次拦截的上下文...</p>
+    </main>
+
+    <script src="rule-utils.js"></script>
+    <script src="blocked.js"></script>
 </body>
 
 </html>

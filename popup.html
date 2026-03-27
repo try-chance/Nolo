@@ -1,15 +1,17 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nolo</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 
 <body>
   <div class="container">
     <div class="header">
-      <h2>🚫 极简屏蔽</h2>
+      <h2><img src="icon32.png" alt="" class="title-icon">Nolo 屏蔽</h2>
       <label class="switch">
         <input type="checkbox" id="globalToggle">
         <span class="slider"></span>
@@ -17,12 +19,21 @@
     </div>
 
     <div class="input-group">
-      <input type="text" id="siteInput" placeholder="输入域名 (如: baidu.com)">
+      <input type="text" id="siteInput" placeholder="输入 urlFilter，例如 ||google.com/">
       <button type="button" id="addBtn">添加</button>
     </div>
 
+    <p class="input-help">
+      支持复杂的 Chrome DNR <a
+        href="https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest#property-RuleCondition-urlFilter"
+        target="_blank" rel="noopener"><code>urlFilter</code> 语法</a>
+    </p>
+
+    <p id="statusMessage" class="status" aria-live="polite"></p>
+
     <ul id="siteList"></ul>
   </div>
+  <script src="rule-utils.js"></script>
   <script src="popup.js"></script>
 </body>
 
