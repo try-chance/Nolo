@@ -3,7 +3,7 @@
 	"name": "Nolo",
 	"version": "1.0.0",
 	"description": "Nolook: Use URL filter syntax to block webs for nolook",
-	"permissions": ["declarativeNetRequest", "storage"],
+	"permissions": ["declarativeNetRequest", "storage", "webNavigation"],
 	"host_permissions": ["<all_urls>"],
 	"action": {
 		"default_title": "Nolook",
