@@ -1,37 +1,32 @@
 {
-  "manifest_version": 3,
-  "name": "Nolo",
-  "version": "1.0.0",
-  "description": "Nolook: Use URL filter syntax to block webs for nolook",
-  "permissions": [
-    "declarativeNetRequest",
-    "storage",
-    "webNavigation"
-  ],
-  "host_permissions": [
-    "<all_urls>"
-  ],
-  "action": {
-    "default_title": "Nolook",
-    "default_popup": "popup.html"
-  },
-  "background": {
-    "service_worker": "background.js"
-  },
-  "web_accessible_resources": [
-    {
-      "resources": [
-        "blocked.html"
-      ],
-      "matches": [
-        "<all_urls>"
-      ]
-    }
-  ],
-  "icons": {
-    "16": "icon.svg",
-    "32": "icon.svg",
-    "48": "icon.svg",
-    "128": "icon.svg"
-  }
+	"manifest_version": 3,
+	"name": "Nolo",
+	"version": "1.0.0",
+	"description": "Nolook: Use URL filter syntax to block webs for nolook",
+	"permissions": ["declarativeNetRequest", "storage", "webNavigation"],
+	"host_permissions": ["<all_urls>"],
+	"action": {
+		"default_title": "Nolo",
+		"default_popup": "popup.html",
+		"default_icon": {
+			"16": "icon16.png",
+			"24": "icon24.png",
+			"32": "icon32.png"
+		}
+	},
+	"background": {
+		"service_worker": "background.js"
+	},
+	"web_accessible_resources": [
+		{
+			"resources": ["blocked.html"],
+			"matches": ["<all_urls>"]
+		}
+	],
+	"icons": {
+		"16": "icon16.png",
+		"32": "icon32.png",
+		"48": "icon48.png",
+		"128": "icon128.png"
+	}
 }
