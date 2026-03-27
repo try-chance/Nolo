@@ -1,8 +1,10 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nolo</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 
@@ -16,15 +18,14 @@
       </label>
     </div>
 
-    <p class="input-help">
-      输入 Chrome DNR <code>urlFilter</code> 规则，例如
-      <code>||google.com/</code>
-    </p>
-
     <div class="input-group">
       <input type="text" id="siteInput" placeholder="输入 urlFilter，例如 ||google.com/">
       <button type="button" id="addBtn">添加</button>
     </div>
+
+    <p class="input-help">
+      支持复杂的 Chrome DNR <a href="https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest#property-RuleCondition-urlFilter" target="_blank" rel="noopener"><code>urlFilter</code> 语法</a>
+    </p>
 
     <p id="statusMessage" class="status" aria-live="polite"></p>
 
