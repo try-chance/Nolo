@@ -4,15 +4,25 @@ const assert = require("node:assert/strict");
 const {
 	areStatesEqual,
 	buildDynamicRules,
+	getRuleActionValidationError,
 	getUrlFilterValidationError,
+	isValidRuleId,
 	isValidSiteId,
+	normalizeRuleAction,
+	normalizeRulePattern,
 	normalizeState,
 	normalizeUrlFilter,
 	serializeState,
 } = require("./rule-utils.js");
 
-test("normalizeUrlFilter trims surrounding whitespace", () => {
+test("normalize helpers trim values and validate rule actions", () => {
 	assert.equal(normalizeUrlFilter("  ||google.com/  "), "||google.com/");
+	assert.equal(normalizeRulePattern("  ||github.com/xxx/  "), "||github.com/xxx/");
+	assert.equal(normalizeRuleAction("allow"), "allow");
+	assert.equal(normalizeRuleAction("redirect"), "redirect");
+	assert.equal(normalizeRuleAction("block"), "");
+	assert.equal(getRuleActionValidationError("allow"), "");
+	assert.equal(getRuleActionValidationError("block"), "无效的规则类型");
 });
 
 test("getUrlFilterValidationError rejects whitespace and non-ascii input", () => {
@@ -32,61 +42,167 @@ test("getUrlFilterValidationError rejects whitespace and non-ascii input", () =>
 	assert.equal(getUrlFilterValidationError("||google.com/"), "");
 });
 
-test("isValidSiteId only accepts positive integers", () => {
+test("rule ids only accept positive integers", () => {
+	assert.equal(isValidRuleId(1), true);
+	assert.equal(isValidRuleId(0), false);
+	assert.equal(isValidRuleId(-1), false);
+	assert.equal(isValidRuleId(1.5), false);
 	assert.equal(isValidSiteId(1), true);
-	assert.equal(isValidSiteId(0), false);
-	assert.equal(isValidSiteId(-1), false);
-	assert.equal(isValidSiteId(1.5), false);
 });
 
-test("normalizeState keeps only valid unique rules and repairs nextSiteId", () => {
+test("normalizeState keeps only valid unique rules and repairs nextRuleId", () => {
 	const normalized = normalizeState({
-		blockedSites: [
-			{ id: 3, urlFilter: " ||google.com/ ", enabled: true },
-			{ id: 3, urlFilter: "||duplicate.com/", enabled: true },
-			{ id: 0, urlFilter: "||invalid-id.com/", enabled: true },
-			{ id: 4, urlFilter: "bad input with spaces", enabled: true },
-			{ id: 7, urlFilter: "||github.com/", enabled: false },
+		rules: [
+			{
+				id: 3,
+				action: "redirect",
+				patternType: "urlFilter",
+				pattern: " ||google.com/ ",
+				enabled: true,
+			},
+			{
+				id: 3,
+				action: "redirect",
+				patternType: "urlFilter",
+				pattern: "||duplicate.com/",
+				enabled: true,
+			},
+			{
+				id: 0,
+				action: "redirect",
+				patternType: "urlFilter",
+				pattern: "||invalid-id.com/",
+				enabled: true,
+			},
+			{
+				id: 4,
+				action: "redirect",
+				patternType: "urlFilter",
+				pattern: "bad input with spaces",
+				enabled: true,
+			},
+			{
+				id: 5,
+				action: "block",
+				patternType: "urlFilter",
+				pattern: "||invalid-action.com/",
+				enabled: true,
+			},
+			{
+				id: 7,
+				action: "allow",
+				patternType: "urlFilter",
+				pattern: "||github.com/xxx/yyy^",
+				enabled: false,
+			},
 		],
 		isGlobalEnabled: false,
-		nextSiteId: 2,
+		nextRuleId: 2,
 	});
 
 	assert.deepEqual(normalized, {
-		blockedSites: [
-			{ id: 3, urlFilter: "||google.com/", enabled: true },
-			{ id: 7, urlFilter: "||github.com/", enabled: false },
+		rules: [
+			{
+				id: 3,
+				action: "redirect",
+				patternType: "urlFilter",
+				pattern: "||google.com/",
+				enabled: true,
+			},
+			{
+				id: 7,
+				action: "allow",
+				patternType: "urlFilter",
+				pattern: "||github.com/xxx/yyy^",
+				enabled: false,
+			},
 		],
 		isGlobalEnabled: false,
-		nextSiteId: 8,
+		nextRuleId: 8,
+	});
+});
+
+test("normalizeState migrates legacy blockedSites into redirect rules", () => {
+	const normalized = normalizeState({
+		blockedSites: [
+			{ id: 1, urlFilter: " ||google.com/ ", enabled: true },
+			{ id: 2, urlFilter: "||github.com/", enabled: false },
+		],
+		isGlobalEnabled: true,
+		nextSiteId: 5,
+	});
+
+	assert.deepEqual(normalized, {
+		rules: [
+			{
+				id: 1,
+				action: "redirect",
+				patternType: "urlFilter",
+				pattern: "||google.com/",
+				enabled: true,
+			},
+			{
+				id: 2,
+				action: "redirect",
+				patternType: "urlFilter",
+				pattern: "||github.com/",
+				enabled: false,
+			},
+		],
+		isGlobalEnabled: true,
+		nextRuleId: 5,
 	});
 });
 
 test("serializeState returns a detached plain-data copy", () => {
 	const source = {
-		blockedSites: [{ id: 1, urlFilter: "||google.com/", enabled: true }],
+		rules: [
+			{
+				id: 1,
+				action: "redirect",
+				patternType: "urlFilter",
+				pattern: "||google.com/",
+				enabled: true,
+			},
+		],
 		isGlobalEnabled: true,
-		nextSiteId: 2,
+		nextRuleId: 2,
 	};
 
 	const serialized = serializeState(source);
-	serialized.blockedSites[0].urlFilter = "changed";
+	serialized.rules[0].pattern = "changed";
 
-	assert.equal(source.blockedSites[0].urlFilter, "||google.com/");
+	assert.equal(source.rules[0].pattern, "||google.com/");
 });
 
 test("areStatesEqual compares normalized state snapshots", () => {
 	assert.equal(
 		areStatesEqual(
 			{
-				blockedSites: [{ id: 1, urlFilter: "||google.com/", enabled: true }],
+				rules: [
+					{
+						id: 1,
+						action: "redirect",
+						patternType: "urlFilter",
+						pattern: "||google.com/",
+						enabled: true,
+					},
+				],
 				isGlobalEnabled: true,
-				nextSiteId: 2,
+				nextRuleId: 2,
 			},
 			{
-				blockedSites: [{ id: 1, urlFilter: "||google.com/", enabled: true }],
+				rules: [
+					{
+						id: 1,
+						action: "redirect",
+						patternType: "urlFilter",
+						pattern: "||google.com/",
+						enabled: true,
+					},
+				],
 				isGlobalEnabled: true,
-				nextSiteId: 2,
+				nextRuleId: 2,
 			},
 		),
 		true,
@@ -94,34 +210,69 @@ test("areStatesEqual compares normalized state snapshots", () => {
 	assert.equal(
 		areStatesEqual(
 			{
-				blockedSites: [{ id: 1, urlFilter: "||google.com/", enabled: true }],
+				rules: [
+					{
+						id: 1,
+						action: "redirect",
+						patternType: "urlFilter",
+						pattern: "||google.com/",
+						enabled: true,
+					},
+				],
 				isGlobalEnabled: true,
-				nextSiteId: 2,
+				nextRuleId: 2,
 			},
 			{
-				blockedSites: [{ id: 1, urlFilter: "||github.com/", enabled: true }],
+				rules: [
+					{
+						id: 1,
+						action: "allow",
+						patternType: "urlFilter",
+						pattern: "||google.com/",
+						enabled: true,
+					},
+				],
 				isGlobalEnabled: true,
-				nextSiteId: 2,
+				nextRuleId: 2,
 			},
 		),
 		false,
 	);
 });
 
-test("buildDynamicRules only emits enabled rules when global blocking is on", () => {
+test("buildDynamicRules emits redirect and higher-priority allow rules", () => {
 	const rules = buildDynamicRules({
-		blockedSites: [
-			{ id: 1, urlFilter: "||google.com/", enabled: true },
-			{ id: 2, urlFilter: "||github.com/", enabled: false },
+		rules: [
+			{
+				id: 1,
+				action: "redirect",
+				patternType: "urlFilter",
+				pattern: "||github.com/xxx/",
+				enabled: true,
+			},
+			{
+				id: 2,
+				action: "allow",
+				patternType: "urlFilter",
+				pattern: "||github.com/xxx/yyy^",
+				enabled: true,
+			},
+			{
+				id: 3,
+				action: "redirect",
+				patternType: "urlFilter",
+				pattern: "||disabled.com/",
+				enabled: false,
+			},
 		],
 		isGlobalEnabled: true,
-		nextSiteId: 3,
+		nextRuleId: 4,
 	});
 
 	assert.deepEqual(rules, [
 		{
 			id: 1,
-			priority: 1,
+			priority: 10,
 			action: {
 				type: "redirect",
 				redirect: {
@@ -129,7 +280,18 @@ test("buildDynamicRules only emits enabled rules when global blocking is on", ()
 				},
 			},
 			condition: {
-				urlFilter: "||google.com/",
+				urlFilter: "||github.com/xxx/",
+				resourceTypes: ["main_frame"],
+			},
+		},
+		{
+			id: 2,
+			priority: 100,
+			action: {
+				type: "allow",
+			},
+			condition: {
+				urlFilter: "||github.com/xxx/yyy^",
 				resourceTypes: ["main_frame"],
 			},
 		},
@@ -137,9 +299,17 @@ test("buildDynamicRules only emits enabled rules when global blocking is on", ()
 
 	assert.deepEqual(
 		buildDynamicRules({
-			blockedSites: [{ id: 1, urlFilter: "||google.com/", enabled: true }],
+			rules: [
+				{
+					id: 1,
+					action: "redirect",
+					patternType: "urlFilter",
+					pattern: "||google.com/",
+					enabled: true,
+				},
+			],
 			isGlobalEnabled: false,
-			nextSiteId: 2,
+			nextRuleId: 2,
 		}),
 		[],
 	);

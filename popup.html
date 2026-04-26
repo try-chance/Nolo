@@ -18,13 +18,24 @@
       </label>
     </div>
 
+    <div class="rule-mode" role="radiogroup" aria-label="规则类型">
+      <label>
+        <input type="radio" name="ruleAction" value="redirect" checked>
+        <span>拦截</span>
+      </label>
+      <label>
+        <input type="radio" name="ruleAction" value="allow">
+        <span>放行</span>
+      </label>
+    </div>
+
     <div class="input-group">
       <input type="text" id="siteInput" placeholder="输入 urlFilter，例如 ||google.com/">
       <button type="button" id="addBtn">添加</button>
     </div>
 
     <p class="input-help">
-      支持复杂的 Chrome DNR <a
+      放行规则会优先于拦截规则；支持 Chrome DNR <a
         href="https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest#property-RuleCondition-urlFilter"
         target="_blank" rel="noopener"><code>urlFilter</code> 语法</a>
     </p>
