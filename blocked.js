@@ -1,4 +1,4 @@
-const { isValidSiteId } = globalThis.NoloRuleUtils;
+const { isValidRuleId } = globalThis.NoloRuleUtils;
 
 // 无法获取原始地址时的占位文字
 const BLOCKED_REQUEST_MISSING_MESSAGE = "暂时没有拿到本次拦截的原始地址";
@@ -22,7 +22,7 @@ async function initialize() {
 	const ruleId = getRuleIdFromQuery();
 	if (ruleId === null) {
 		renderFallback(
-			"当前页面没有拿到 ruleId，无法定位命中的 urlFilter。",
+			"当前页面没有拿到 ruleId，无法定位命中的规则。",
 			"当前版本无法确认本次拦截对应的规则。",
 		);
 		return;
@@ -31,9 +31,9 @@ async function initialize() {
 	const currentTab = await getCurrentTab();
 	const tabId = Number.isInteger(currentTab?.id) && currentTab.id >= 0 ? currentTab.id : null;
 	// 并发获取命中规则信息和被拦截请求上下文，减少串行等待时间
-	const [site, requestContext] = await Promise.all([
-		findSiteByRuleId(ruleId).catch((error) => {
-			console.warn("[Nolo] findSiteByRuleId error", error);
+	const [rule, requestContext] = await Promise.all([
+		findRuleByRuleId(ruleId).catch((error) => {
+			console.warn("[Nolo] findRuleByRuleId error", error);
 			return null;
 		}),
 		tabId !== null
@@ -52,7 +52,8 @@ async function initialize() {
 		cacheRequestContext(tabId, ruleId, requestContext);
 	}
 
-	matchedFilter.textContent = site?.urlFilter || "未找到对应的 urlFilter";
+	matchedFilter.textContent =
+		rule?.pattern || rule?.urlFilter || "未找到对应的规则";
 	blockedUrl.textContent =
 		effectiveRequestContext?.requestUrl || BLOCKED_REQUEST_MISSING_MESSAGE;
 	blockedHint.textContent = requestContext
@@ -66,14 +67,14 @@ async function initialize() {
 function getRuleIdFromQuery() {
 	const searchParams = new URLSearchParams(window.location.search);
 	const ruleId = Number(searchParams.get("ruleId"));
-	return isValidSiteId(ruleId) ? ruleId : null;
+	return isValidRuleId(ruleId) ? ruleId : null;
 }
 
 // 向 background 查询规则信息，复用其内存缓存，避免直接读 storage
-async function findSiteByRuleId(ruleId) {
-	const response = await sendMessage({ type: "GET_SITE_BY_RULE_ID", ruleId });
+async function findRuleByRuleId(ruleId) {
+	const response = await sendMessage({ type: "GET_RULE_BY_ID", ruleId });
 	if (!response?.ok) return null;
-	return response.site ?? null;
+	return response.rule ?? response.site ?? null;
 }
 
 // 向 background 请求消费一次拦截上下文（阅后即焚，重复请求会返回 null）

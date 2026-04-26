@@ -1,8 +1,13 @@
-const { getUrlFilterValidationError, normalizeUrlFilter } =
-	globalThis.NoloRuleUtils;
+const {
+	getRuleActionValidationError,
+	getUrlFilterValidationError,
+	normalizeRuleAction,
+	normalizeUrlFilter,
+} = globalThis.NoloRuleUtils;
 
 // DOM 节点引用
 const globalToggle = document.getElementById("globalToggle");
+const actionInputs = Array.from(document.querySelectorAll("[name='ruleAction']"));
 const input = document.getElementById("siteInput");
 const addBtn = document.getElementById("addBtn");
 const siteList = document.getElementById("siteList");
@@ -41,17 +46,23 @@ function setStatus(message = "", type = "") {
 // 将最新状态应用到 UI（开关 + 规则列表同步刷新）
 function applyState(state) {
 	globalToggle.checked = Boolean(state?.isGlobalEnabled);
-	renderList(Array.isArray(state?.blockedSites) ? state.blockedSites : []);
+	renderList(
+		Array.isArray(state?.rules)
+			? state.rules
+			: Array.isArray(state?.blockedSites)
+				? state.blockedSites
+				: [],
+	);
 }
 
-// 从事件目标的 data-site-id 属性中安全提取 siteId
-function getSiteIdFromEventTarget(target) {
+// 从事件目标的 data-rule-id 属性中安全提取 ruleId
+function getRuleIdFromEventTarget(target) {
 	if (!(target instanceof HTMLElement)) {
 		return null;
 	}
 
-	const siteId = Number(target.dataset.siteId);
-	return Number.isInteger(siteId) && siteId > 0 ? siteId : null;
+	const ruleId = Number(target.dataset.ruleId ?? target.dataset.siteId);
+	return Number.isInteger(ruleId) && ruleId > 0 ? ruleId : null;
 }
 
 // 将用户操作加入串行队列，保证不会并发发送多个修改请求
@@ -89,17 +100,24 @@ globalToggle.addEventListener("change", () => {
 	});
 });
 
-addBtn.onclick = addSite;
+addBtn.onclick = addRule;
 
 input.addEventListener("keydown", (event) => {
 	if (event.key === "Enter") {
 		event.preventDefault();
-		addSite();
+		addRule();
 	}
 });
 
-function addSite() {
+function addRule() {
+	const action = normalizeRuleAction(getSelectedRuleAction());
 	const urlFilter = normalizeUrlFilter(input.value);
+	const actionError = getRuleActionValidationError(action);
+	if (actionError) {
+		setStatus(actionError, "error");
+		return;
+	}
+
 	const validationError = getUrlFilterValidationError(urlFilter);
 	if (validationError) {
 		setStatus(validationError, "error");
@@ -110,8 +128,10 @@ function addSite() {
 	runPopupAction(async () => {
 		try {
 			const response = await sendMessage({
-				type: "ADD_SITE",
-				urlFilter,
+				type: "ADD_RULE",
+				action,
+				patternType: "urlFilter",
+				pattern: urlFilter,
 			});
 
 			if (!response?.ok) {
@@ -123,23 +143,43 @@ function addSite() {
 			applyState(response.state);
 			input.value = "";
 			input.focus();
-			setStatus("已添加 urlFilter 规则", "success");
+			setStatus(`已添加${getActionLabel(action)}规则`, "success");
 		} catch (error) {
-			console.error("[Nolo] Failed to add site", error);
+			console.error("[Nolo] Failed to add rule", error);
 			setStatus("保存规则失败，请重试", "error");
 		}
 	});
 }
 
+function getSelectedRuleAction() {
+	const checkedInput = actionInputs.find((item) => item.checked);
+	return checkedInput?.value || "redirect";
+}
+
+function getActionLabel(action) {
+	return action === "allow" ? "放行" : "拦截";
+}
+
 // 将规则列表渲染为 <li> 节点，使用事件委托统一处理子元素的交互
-function renderList(sites) {
+function renderList(rules) {
 	siteList.replaceChildren();
 
-	sites.forEach((item) => {
+	rules.forEach((item) => {
 		const li = document.createElement("li");
+		const action = normalizeRuleAction(item.action) || "redirect";
+		const patternText = item.pattern || item.urlFilter || "";
 
-		const label = document.createElement("span");
-		label.textContent = item.urlFilter;
+		const main = document.createElement("div");
+		main.className = "rule-main";
+
+		const badge = document.createElement("span");
+		badge.className = `rule-badge ${action}`;
+		badge.textContent = getActionLabel(action);
+
+		const pattern = document.createElement("code");
+		pattern.textContent = patternText;
+
+		main.append(badge, pattern);
 
 		const actions = document.createElement("div");
 		actions.className = "item-ops";
@@ -147,22 +187,22 @@ function renderList(sites) {
 		const toggle = document.createElement("input");
 		toggle.type = "checkbox";
 		toggle.className = "site-toggle";
-		toggle.dataset.siteId = `${item.id}`;
+		toggle.dataset.ruleId = `${item.id}`;
 		toggle.checked = Boolean(item.enabled);
 		toggle.setAttribute(
 			"aria-label",
-			`${item.enabled ? "停用" : "启用"}规则：${item.urlFilter}`,
+			`${item.enabled ? "停用" : "启用"}${getActionLabel(action)}规则：${patternText}`,
 		);
 
 		const deleteButton = document.createElement("button");
 		deleteButton.type = "button";
 		deleteButton.className = "del-btn";
-		deleteButton.dataset.siteId = `${item.id}`;
+		deleteButton.dataset.ruleId = `${item.id}`;
 		deleteButton.textContent = "×";
-		deleteButton.setAttribute("aria-label", `删除规则：${item.urlFilter}`);
+		deleteButton.setAttribute("aria-label", `删除规则：${patternText}`);
 
 		actions.append(toggle, deleteButton);
-		li.append(label, actions);
+		li.append(main, actions);
 		siteList.appendChild(li);
 	});
 }
@@ -176,8 +216,8 @@ siteList.addEventListener("change", (event) => {
 		return;
 	}
 
-	const siteId = getSiteIdFromEventTarget(target);
-	if (siteId === null) {
+	const ruleId = getRuleIdFromEventTarget(target);
+	if (ruleId === null) {
 		return;
 	}
 
@@ -186,8 +226,8 @@ siteList.addEventListener("change", (event) => {
 	runPopupAction(async () => {
 		try {
 			const response = await sendMessage({
-				type: "SET_SITE_ENABLED",
-				siteId,
+				type: "SET_RULE_ENABLED",
+				ruleId,
 				enabled: nextEnabled,
 			});
 
@@ -219,16 +259,16 @@ siteList.addEventListener("click", (event) => {
 		return;
 	}
 
-	const siteId = getSiteIdFromEventTarget(target);
-	if (siteId === null) {
+	const ruleId = getRuleIdFromEventTarget(target);
+	if (ruleId === null) {
 		return;
 	}
 
 	runPopupAction(async () => {
 		try {
 			const response = await sendMessage({
-				type: "DELETE_SITE",
-				siteId,
+				type: "DELETE_RULE",
+				ruleId,
 			});
 
 			if (!response?.ok) {

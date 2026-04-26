@@ -1,6 +1,31 @@
 (function initializeRuleUtils(globalScope) {
+	const RULE_ACTIONS = Object.freeze({
+		REDIRECT: "redirect",
+		ALLOW: "allow",
+	});
+	const PATTERN_TYPES = Object.freeze({
+		URL_FILTER: "urlFilter",
+		REGEX_FILTER: "regexFilter",
+	});
+	const REDIRECT_RULE_PRIORITY = 10;
+	const ALLOW_RULE_PRIORITY = 100;
+
 	function normalizeUrlFilter(value) {
 		return String(value || "").trim();
+	}
+
+	function normalizeRulePattern(value) {
+		return String(value || "").trim();
+	}
+
+	function normalizeRuleAction(value) {
+		const action = String(value || "").trim();
+		return Object.values(RULE_ACTIONS).includes(action) ? action : "";
+	}
+
+	function normalizePatternType(value) {
+		const patternType = String(value || "").trim();
+		return Object.values(PATTERN_TYPES).includes(patternType) ? patternType : "";
 	}
 
 	function getUrlFilterValidationError(value) {
@@ -27,52 +52,122 @@
 		return Number.isInteger(siteId) && siteId > 0;
 	}
 
-	function normalizeState(data) {
-		const storedSites = Array.isArray(data?.blockedSites) ? data.blockedSites : [];
-		const blockedSites = [];
-		const seenIds = new Set();
-		let maxSiteId = 0;
+	function isValidRuleId(ruleId) {
+		return isValidSiteId(ruleId);
+	}
 
-		for (const site of storedSites) {
-			const id = Number(site?.id);
-			const urlFilter = normalizeUrlFilter(site?.urlFilter || "");
-			const enabled = site?.enabled !== false;
+	function getRuleActionValidationError(action) {
+		if (normalizeRuleAction(action)) {
+			return "";
+		}
+
+		return "无效的规则类型";
+	}
+
+	function getPatternTypeValidationError(patternType) {
+		if (normalizePatternType(patternType)) {
+			return "";
+		}
+
+		return "无效的规则匹配类型";
+	}
+
+	function getPatternValidationError(patternType, pattern) {
+		if (patternType === PATTERN_TYPES.URL_FILTER) {
+			return getUrlFilterValidationError(pattern);
+		}
+
+		if (patternType === PATTERN_TYPES.REGEX_FILTER) {
+			if (!pattern) {
+				return "请输入 regexFilter 规则";
+			}
+
+			if (!/^[\x20-\x7E]+$/.test(pattern)) {
+				return "regexFilter 规则仅支持 ASCII 字符";
+			}
+
+			return "";
+		}
+
+		return "无效的规则匹配类型";
+	}
+
+	function getRuleValidationError(rule) {
+		const actionError = getRuleActionValidationError(rule?.action);
+		if (actionError) {
+			return actionError;
+		}
+
+		const patternTypeError = getPatternTypeValidationError(rule?.patternType);
+		if (patternTypeError) {
+			return patternTypeError;
+		}
+
+		return getPatternValidationError(rule.patternType, rule.pattern);
+	}
+
+	function normalizeStoredRule(rule) {
+		const id = Number(rule?.id);
+		const action = normalizeRuleAction(rule?.action ?? RULE_ACTIONS.REDIRECT);
+		const patternType = normalizePatternType(
+			rule?.patternType ?? PATTERN_TYPES.URL_FILTER,
+		);
+		const pattern = normalizeRulePattern(rule?.pattern ?? rule?.urlFilter ?? "");
+		const enabled = rule?.enabled !== false;
+
+		return { id, action, patternType, pattern, enabled };
+	}
+
+	function normalizeState(data) {
+		const storedRules = Array.isArray(data?.rules)
+			? data.rules
+			: Array.isArray(data?.blockedSites)
+				? data.blockedSites
+				: [];
+		const rules = [];
+		const seenIds = new Set();
+		let maxRuleId = 0;
+
+		for (const storedRule of storedRules) {
+			const rule = normalizeStoredRule(storedRule);
 
 			if (
-				!isValidSiteId(id) ||
-				seenIds.has(id) ||
-				getUrlFilterValidationError(urlFilter)
+				!isValidRuleId(rule.id) ||
+				seenIds.has(rule.id) ||
+				getRuleValidationError(rule)
 			) {
 				continue;
 			}
 
-			blockedSites.push({ id, urlFilter, enabled });
-			seenIds.add(id);
-			maxSiteId = Math.max(maxSiteId, id);
+			rules.push(rule);
+			seenIds.add(rule.id);
+			maxRuleId = Math.max(maxRuleId, rule.id);
 		}
 
-		const rawNextSiteId = Number(data?.nextSiteId);
-		const nextSiteId =
-			Number.isInteger(rawNextSiteId) && rawNextSiteId > maxSiteId
-				? rawNextSiteId
-				: maxSiteId + 1;
+		const rawNextRuleId = Number(data?.nextRuleId ?? data?.nextSiteId);
+		const nextRuleId =
+			Number.isInteger(rawNextRuleId) && rawNextRuleId > maxRuleId
+				? rawNextRuleId
+				: maxRuleId + 1;
 
 		return {
-			blockedSites,
+			rules,
 			isGlobalEnabled: data?.isGlobalEnabled !== false,
-			nextSiteId: Math.max(nextSiteId, 1),
+			nextRuleId: Math.max(nextRuleId, 1),
 		};
 	}
 
 	function serializeState(state) {
 		return {
-			blockedSites: state.blockedSites.map((site) => ({
-				id: site.id,
-				urlFilter: site.urlFilter,
-				enabled: site.enabled,
+			rules: state.rules.map((rule) => ({
+				id: rule.id,
+				action: rule.action,
+				patternType: rule.patternType,
+				pattern: rule.pattern,
+				enabled: rule.enabled,
 			})),
 			isGlobalEnabled: state.isGlobalEnabled,
-			nextSiteId: state.nextSiteId,
+			nextRuleId: state.nextRuleId,
 		};
 	}
 
@@ -85,33 +180,58 @@
 			return [];
 		}
 
-		return state.blockedSites
-			.filter((site) => site.enabled)
-			.map((site) => ({
-				id: site.id,
-				priority: 1,
-				action: {
-					type: "redirect",
-					redirect: {
-						extensionPath: `${blockedPagePath}?ruleId=${site.id}`,
+		return state.rules
+			.filter((rule) => rule.enabled)
+			.map((rule) => {
+				const action =
+					rule.action === RULE_ACTIONS.ALLOW
+						? { type: RULE_ACTIONS.ALLOW }
+						: {
+							type: RULE_ACTIONS.REDIRECT,
+							redirect: {
+								extensionPath: `${blockedPagePath}?ruleId=${rule.id}`,
+							},
+						};
+
+				return {
+					id: rule.id,
+					priority:
+						rule.action === RULE_ACTIONS.ALLOW
+							? ALLOW_RULE_PRIORITY
+							: REDIRECT_RULE_PRIORITY,
+					action,
+					condition: {
+						[rule.patternType]: rule.pattern,
+						resourceTypes: ["main_frame"],
 					},
-				},
-				condition: {
-					urlFilter: site.urlFilter,
-					resourceTypes: ["main_frame"],
-				},
-			}));
+				};
+			});
 	}
 
 	const api = {
 		areStatesEqual,
 		buildDynamicRules,
+		getPatternValidationError,
+		getRuleActionValidationError,
+		getRuleValidationError,
 		getUrlFilterValidationError,
+		isValidRuleId,
 		isValidSiteId,
+		normalizePatternType,
+		normalizeRuleAction,
+		normalizeRulePattern,
 		normalizeState,
 		normalizeUrlFilter,
 		serializeState,
-		STORAGE_KEYS: ["blockedSites", "isGlobalEnabled", "nextSiteId"],
+		PATTERN_TYPES,
+		RULE_ACTIONS,
+		STORAGE_KEYS: [
+			"rules",
+			"blockedSites",
+			"isGlobalEnabled",
+			"nextRuleId",
+			"nextSiteId",
+		],
 	};
 
 	if (typeof module !== "undefined" && module.exports) {

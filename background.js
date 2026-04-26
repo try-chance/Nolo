@@ -3,10 +3,12 @@ importScripts("rule-utils.js");
 const {
 	areStatesEqual,
 	buildDynamicRules,
-	getUrlFilterValidationError,
-	isValidSiteId,
+	getRuleValidationError,
+	isValidRuleId,
+	normalizePatternType,
+	normalizeRuleAction,
+	normalizeRulePattern,
 	normalizeState,
-	normalizeUrlFilter,
 	serializeState,
 	STORAGE_KEYS,
 } = globalThis.NoloRuleUtils;
@@ -46,11 +48,7 @@ chrome.runtime.onStartup.addListener(() => {
 // internalStorageWriteCount 用于跳过本扩展自身写入触发的事件，避免死循环
 chrome.storage.onChanged.addListener((changes, areaName) => {
 	if (areaName !== "local") return;
-	if (
-		!changes.blockedSites &&
-		!changes.isGlobalEnabled &&
-		!changes.nextSiteId
-	) {
+	if (!STORAGE_KEYS.some((key) => changes[key])) {
 		return;
 	}
 
@@ -146,32 +144,36 @@ async function handleMessage(message) {
 			});
 		}
 
+		case "ADD_RULE":
 		case "ADD_SITE":
-			return applyStateMutation("message.addSite", (state) => {
-				const urlFilter = normalizeUrlFilter(message.urlFilter);
-				const validationError = getUrlFilterValidationError(urlFilter);
+			return applyStateMutation("message.addRule", (state) => {
+				const rule = {
+					id: state.nextRuleId,
+					action: normalizeRuleAction(message.action ?? "redirect"),
+					patternType: normalizePatternType(message.patternType ?? "urlFilter"),
+					pattern: normalizeRulePattern(message.pattern ?? message.urlFilter),
+					enabled: true,
+				};
+				const validationError = getRuleValidationError(rule);
 				if (validationError) {
 					throw new Error(validationError);
 				}
 
-				const exists = state.blockedSites.some((site) => {
-					return normalizeUrlFilter(site.urlFilter) === urlFilter;
+				const exists = state.rules.some((existingRule) => {
+					return (
+						existingRule.action === rule.action &&
+						existingRule.patternType === rule.patternType &&
+						existingRule.pattern === rule.pattern
+					);
 				});
 				if (exists) {
-					throw new Error("这条 urlFilter 规则已经存在");
+					throw new Error("这条规则已经存在");
 				}
 
 				return {
 					...state,
-					blockedSites: [
-						...state.blockedSites,
-						{
-							id: state.nextSiteId,
-							urlFilter,
-							enabled: true,
-						},
-					],
-					nextSiteId: state.nextSiteId + 1,
+					rules: [...state.rules, rule],
+					nextRuleId: state.nextRuleId + 1,
 				};
 			});
 
@@ -190,59 +192,65 @@ async function handleMessage(message) {
 				};
 			});
 
-		case "SET_SITE_ENABLED":
-			if (!isValidSiteId(message.siteId) || typeof message.enabled !== "boolean") {
+		case "SET_RULE_ENABLED":
+		case "SET_SITE_ENABLED": {
+			const ruleId = Number(message.ruleId ?? message.siteId);
+			if (!isValidRuleId(ruleId) || typeof message.enabled !== "boolean") {
 				return {
 					ok: false,
 					error: "无效的规则参数",
 				};
 			}
 
-			return applyStateMutation("message.setSiteEnabled", (state) => {
-				const nextSites = state.blockedSites.map((site) => {
-					if (site.id !== message.siteId) {
-						return site;
+			return applyStateMutation("message.setRuleEnabled", (state) => {
+				const nextRules = state.rules.map((rule) => {
+					if (rule.id !== ruleId) {
+						return rule;
 					}
 
 					return {
-						...site,
+						...rule,
 						enabled: message.enabled,
 					};
 				});
 
-				const exists = nextSites.some((site) => site.id === message.siteId);
+				const exists = nextRules.some((rule) => rule.id === ruleId);
 				if (!exists) {
 					throw new Error("未找到对应规则");
 				}
 
 				return {
 					...state,
-					blockedSites: nextSites,
+					rules: nextRules,
 				};
 			});
+		}
 
-		case "DELETE_SITE":
-			if (!isValidSiteId(message.siteId)) {
+		case "DELETE_RULE":
+		case "DELETE_SITE": {
+			const ruleId = Number(message.ruleId ?? message.siteId);
+			if (!isValidRuleId(ruleId)) {
 				return {
 					ok: false,
 					error: "无效的规则 ID",
 				};
 			}
 
-			return applyStateMutation("message.deleteSite", (state) => {
-				const nextSites = state.blockedSites.filter((site) => {
-					return site.id !== message.siteId;
+			return applyStateMutation("message.deleteRule", (state) => {
+				const nextRules = state.rules.filter((rule) => {
+					return rule.id !== ruleId;
 				});
 
-				if (nextSites.length === state.blockedSites.length) {
+				if (nextRules.length === state.rules.length) {
 					throw new Error("未找到对应规则");
 				}
 
 				return {
 					...state,
-					blockedSites: nextSites,
+					rules: nextRules,
 				};
 			});
+		}
 
 		// 从 confirmed Map 中「阅后即焚」地读取拦截上下文（保证数据只被消费一次）
 		case "CONSUME_BLOCKED_REQUEST": {
@@ -259,15 +267,23 @@ async function handleMessage(message) {
 		}
 
 		// 通过 background 的状态缓存按 ruleId 查找规则，避免直接读取 storage
+		case "GET_RULE_BY_ID":
 		case "GET_SITE_BY_RULE_ID": {
-			if (!isValidSiteId(message.ruleId)) {
+			if (!isValidRuleId(message.ruleId)) {
 				return { ok: false, error: "无效的规则 ID" };
 			}
 
 			return enqueueWork(async () => {
 				const state = await loadStateFromStorage();
-				const site = state.blockedSites.find((s) => s.id === message.ruleId) ?? null;
-				return { ok: true, site };
+				const rule = state.rules.find((item) => item.id === message.ruleId) ?? null;
+				const site = rule
+					? {
+						id: rule.id,
+						urlFilter: rule.pattern,
+						enabled: rule.enabled,
+					}
+					: null;
+				return { ok: true, rule, site };
 			});
 		}
 
@@ -366,9 +382,9 @@ async function persistState(state) {
 	internalStorageWriteCount += 1;
 	try {
 		await chrome.storage.local.set({
-			blockedSites: state.blockedSites,
+			rules: state.rules,
 			isGlobalEnabled: state.isGlobalEnabled,
-			nextSiteId: state.nextSiteId,
+			nextRuleId: state.nextRuleId,
 		});
 	} catch (error) {
 		internalStorageWriteCount -= 1;

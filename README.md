@@ -1,13 +1,16 @@
 # Nolo (Nolook)
 
-Use URL filter syntax to block websites for "no look". 
+> [!CAUTION]
+> 自 commit [a17b08f323e2eea3e0ffd8d09e126b487fbef4dc](https://github.com/ooooo-create/Nolo/commit/a17b08f323e2eea3e0ffd8d09e126b487fbef4dc) 之后纯 codex 开发没有 review，探索 AI 在开发者不熟悉领域的趋势
+
+Use URL filter syntax to block websites for "no look".
 
 A lightweight Chrome Extension utilizing Declarative Net Request (DNR) to help you stay focused by blocking distracting websites with custom rules.
 
 ## Features
 
 - **Global Toggle**: Quickly turn all blocking rules on or off.
-- **Custom Rules**: Support writing complex Chrome DNR `urlFilter` syntax.
+- **Custom Rules**: Support writing Chrome DNR `urlFilter` rules for blocking and allow-list exceptions.
 - **Block Page Details**: Clearly shows the matched rule and the original blocked URL when you are stopped.
 
 ## Preview
