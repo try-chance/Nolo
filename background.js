@@ -18,8 +18,6 @@ const BLOCKED_PAGE_URL_PREFIX = chrome.runtime.getURL("blocked.html");
 
 // 内存状态缓存（Service Worker 存活期间有效，避免反复读 storage）
 let stateCache = null;
-// 正在进行中的 storage 读取 Promise（防止并发重复读）
-let stateLoadPromise = null;
 // 全局串行任务队列，确保所有状态读写按顺序执行，防止竞态
 let workQueue = Promise.resolve();
 // 记录本轮由内部发起的 storage 写入次数，用于屏蔽 storage.onChanged 的自反馈
@@ -353,22 +351,9 @@ async function loadStateFromStorage(forceRefresh = false) {
 		return stateCache;
 	}
 
-	if (!forceRefresh && stateLoadPromise) {
-		return stateLoadPromise;
-	}
-
-	stateLoadPromise = chrome.storage.local
-		.get(STORAGE_KEYS)
-		.then((data) => {
-			const nextState = normalizeState(data);
-			stateCache = nextState;
-			return nextState;
-		})
-		.finally(() => {
-			stateLoadPromise = null;
-		});
-
-	return stateLoadPromise;
+	const data = await chrome.storage.local.get(STORAGE_KEYS);
+	stateCache = normalizeState(data);
+	return stateCache;
 }
 
 // 将状态写入 chrome.storage.local

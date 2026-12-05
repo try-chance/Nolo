@@ -7,16 +7,14 @@ const {
 	getRuleActionValidationError,
 	getUrlFilterValidationError,
 	isValidRuleId,
-	isValidSiteId,
 	normalizeRuleAction,
 	normalizeRulePattern,
 	normalizeState,
-	normalizeUrlFilter,
 	serializeState,
 } = require("./rule-utils.js");
 
 test("normalize helpers trim values and validate rule actions", () => {
-	assert.equal(normalizeUrlFilter("  ||google.com/  "), "||google.com/");
+	assert.equal(normalizeRulePattern(undefined), "");
 	assert.equal(normalizeRulePattern("  ||github.com/xxx/  "), "||github.com/xxx/");
 	assert.equal(normalizeRuleAction("allow"), "allow");
 	assert.equal(normalizeRuleAction("redirect"), "redirect");
@@ -38,7 +36,6 @@ test("rule ids only accept positive integers", () => {
 	assert.equal(isValidRuleId(0), false);
 	assert.equal(isValidRuleId(-1), false);
 	assert.equal(isValidRuleId(1.5), false);
-	assert.equal(isValidSiteId(1), true);
 });
 
 test("normalizeState keeps only valid unique rules and repairs nextRuleId", () => {
@@ -113,36 +110,22 @@ test("normalizeState keeps only valid unique rules and repairs nextRuleId", () =
 	});
 });
 
-test("normalizeState migrates legacy blockedSites into redirect rules", () => {
+test("normalizeState ignores legacy storage keys", () => {
 	const normalized = normalizeState({
-		blockedSites: [
-			{ id: 1, urlFilter: " ||google.com/ ", enabled: true },
-			{ id: 2, urlFilter: "||github.com/", enabled: false },
-		],
-		isGlobalEnabled: true,
+		blockedSites: [{ id: 1, urlFilter: "||google.com/", enabled: true }],
+		isGlobalEnabled: false,
 		nextSiteId: 5,
 	});
 
 	assert.deepEqual(normalized, {
-		rules: [
-			{
-				id: 1,
-				action: "redirect",
-				patternType: "urlFilter",
-				pattern: "||google.com/",
-				enabled: true,
-			},
-			{
-				id: 2,
-				action: "redirect",
-				patternType: "urlFilter",
-				pattern: "||github.com/",
-				enabled: false,
-			},
-		],
-		isGlobalEnabled: true,
-		nextRuleId: 5,
+		rules: [],
+		isGlobalEnabled: false,
+		nextRuleId: 1,
 	});
+});
+
+test("normalizeState preserves the next rule id after all rules are removed", () => {
+	assert.equal(normalizeState({ rules: [], nextRuleId: 17 }).nextRuleId, 17);
 });
 
 test("serializeState returns a detached plain-data copy", () => {

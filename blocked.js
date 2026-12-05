@@ -44,7 +44,7 @@ async function initialize() {
 		}
 	}
 
-	matchedFilter.textContent = rule?.pattern || rule?.urlFilter || "未找到对应的规则";
+	matchedFilter.textContent = rule?.pattern ?? "未找到对应的规则";
 	blockedUrl.textContent = originalUrl || BLOCKED_REQUEST_MISSING_MESSAGE;
 	blockedHint.textContent = requestContext
 		? "原始地址来自 background 记录的最近一次被重定向请求。"
@@ -64,7 +64,7 @@ function getRuleIdFromQuery() {
 async function findRuleByRuleId(ruleId) {
 	const response = await sendMessage({ type: "GET_RULE_BY_ID", ruleId });
 	if (!response?.ok) return null;
-	return response.rule ?? response.site ?? null;
+	return response.rule;
 }
 
 // 向 background 请求消费一次拦截上下文（阅后即焚，重复请求会返回 null）
