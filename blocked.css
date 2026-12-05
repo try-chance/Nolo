@@ -66,11 +66,17 @@ h1 {
 	text-align: center;
 }
 
+summary {
+	width: fit-content;
+	margin-inline: auto;
+	cursor: pointer;
+}
+
 .details {
 	display: flex;
 	flex-direction: column;
 	gap: 16px;
-	margin-bottom: 24px;
+	margin: 16px 0 24px;
 }
 
 .detail-card {
