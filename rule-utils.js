@@ -109,9 +109,7 @@
 	function normalizeStoredRule(rule) {
 		const id = Number(rule?.id);
 		const action = normalizeRuleAction(rule?.action ?? RULE_ACTIONS.REDIRECT);
-		const patternType = normalizePatternType(
-			rule?.patternType ?? PATTERN_TYPES.URL_FILTER,
-		);
+		const patternType = normalizePatternType(rule?.patternType ?? PATTERN_TYPES.URL_FILTER);
 		const pattern = normalizeRulePattern(rule?.pattern ?? rule?.urlFilter ?? "");
 		const enabled = rule?.enabled !== false;
 
@@ -131,11 +129,7 @@
 		for (const storedRule of storedRules) {
 			const rule = normalizeStoredRule(storedRule);
 
-			if (
-				!isValidRuleId(rule.id) ||
-				seenIds.has(rule.id) ||
-				getRuleValidationError(rule)
-			) {
+			if (!isValidRuleId(rule.id) || seenIds.has(rule.id) || getRuleValidationError(rule)) {
 				continue;
 			}
 
@@ -146,9 +140,7 @@
 
 		const rawNextRuleId = Number(data?.nextRuleId ?? data?.nextSiteId);
 		const nextRuleId =
-			Number.isInteger(rawNextRuleId) && rawNextRuleId > maxRuleId
-				? rawNextRuleId
-				: maxRuleId + 1;
+			Number.isInteger(rawNextRuleId) && rawNextRuleId > maxRuleId ? rawNextRuleId : maxRuleId + 1;
 
 		return {
 			rules,
@@ -187,18 +179,16 @@
 					rule.action === RULE_ACTIONS.ALLOW
 						? { type: RULE_ACTIONS.ALLOW }
 						: {
-							type: RULE_ACTIONS.REDIRECT,
-							redirect: {
-								extensionPath: `${blockedPagePath}?ruleId=${rule.id}`,
-							},
-						};
+								type: RULE_ACTIONS.REDIRECT,
+								redirect: {
+									extensionPath: `${blockedPagePath}?ruleId=${rule.id}`,
+								},
+							};
 
 				return {
 					id: rule.id,
 					priority:
-						rule.action === RULE_ACTIONS.ALLOW
-							? ALLOW_RULE_PRIORITY
-							: REDIRECT_RULE_PRIORITY,
+						rule.action === RULE_ACTIONS.ALLOW ? ALLOW_RULE_PRIORITY : REDIRECT_RULE_PRIORITY,
 					action,
 					condition: {
 						[rule.patternType]: rule.pattern,
@@ -225,13 +215,7 @@
 		serializeState,
 		PATTERN_TYPES,
 		RULE_ACTIONS,
-		STORAGE_KEYS: [
-			"rules",
-			"blockedSites",
-			"isGlobalEnabled",
-			"nextRuleId",
-			"nextSiteId",
-		],
+		STORAGE_KEYS: ["rules", "blockedSites", "isGlobalEnabled", "nextRuleId", "nextSiteId"],
 	};
 
 	if (typeof module !== "undefined" && module.exports) {

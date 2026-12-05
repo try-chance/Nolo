@@ -27,18 +27,9 @@ test("normalize helpers trim values and validate rule actions", () => {
 
 test("getUrlFilterValidationError rejects whitespace and non-ascii input", () => {
 	assert.equal(getUrlFilterValidationError(""), "请输入 urlFilter 规则");
-	assert.equal(
-		getUrlFilterValidationError("||google .com/"),
-		"urlFilter 规则中不能包含空白字符",
-	);
-	assert.equal(
-		getUrlFilterValidationError("百度"),
-		"urlFilter 规则仅支持 ASCII 字符",
-	);
-	assert.equal(
-		getUrlFilterValidationError("||*google.com/"),
-		"urlFilter 不能以 ||* 开头",
-	);
+	assert.equal(getUrlFilterValidationError("||google .com/"), "urlFilter 规则中不能包含空白字符");
+	assert.equal(getUrlFilterValidationError("百度"), "urlFilter 规则仅支持 ASCII 字符");
+	assert.equal(getUrlFilterValidationError("||*google.com/"), "urlFilter 不能以 ||* 开头");
 	assert.equal(getUrlFilterValidationError("||google.com/"), "");
 });
 
