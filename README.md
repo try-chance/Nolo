@@ -23,3 +23,7 @@ Nolo is a Chrome extension for pages you’d rather stop visiting. Add a rule on
 ## Build & Install
 
 Load the folder as an unpacked extension in your Chromium-based browser (Extensions -> Developer mode -> Load unpacked).
+
+## Development
+
+Run `npm ci` to install the development tools. Use `npm run fmt` to format files, `npm run fmt:check` to check formatting, `npm run lint` to check JavaScript, and `npm test` to run the tests.
