@@ -1,28 +1,23 @@
 # Nolo (Nolook)
 
-> [!CAUTION]
-> 自 commit [a17b08f323e2eea3e0ffd8d09e126b487fbef4dc](https://github.com/ooooo-create/Nolo/commit/a17b08f323e2eea3e0ffd8d09e126b487fbef4dc) 之后纯 codex 开发没有 review，探索 AI 在开发者不熟悉领域的趋势
+Nolo is a Chrome extension for pages you’d rather stop visiting. Add a rule once. The next time you follow a matching link, Nolo opens its block page with the original URL hidden.
 
-Use URL filter syntax to block websites for "no look".
+## Using Nolo
 
-A lightweight Chrome Extension utilizing Declarative Net Request (DNR) to help you stay focused by blocking distracting websites with custom rules.
-
-## Features
-
-- **Global Toggle**: Quickly turn all blocking rules on or off.
-- **Custom Rules**: Support writing Chrome DNR `urlFilter` rules for blocking and allow-list exceptions.
-- **Block Page Details**: Expand “查看详情” on the block page to see the matched rule and the original URL.
+1. Open the popup, select **拦截** (Block), paste a URL or enter a Chrome `urlFilter` pattern, and click **添加** (Add). Select **放行** (Allow) to add an exception that takes priority over a matching block rule.
+2. Expand **管理已有规则** (Manage saved rules) to enable, disable, or delete a rule. The list stays collapsed when you open the popup. Use the switch at the top to pause or resume all rules at once.
+3. If a page is blocked unexpectedly, expand **查看详情** (View details) on the block page to see the matched rule and original URL.
 
 ## Preview
 
 <div align="center">
-<img width="320" alt="Nolo Popup" src="https://github.com/user-attachments/assets/b06b6629-dccb-41e6-b0b8-752725b196e7" />
+<img width="360" alt="Nolo popup with the add-rule field visible and saved rules collapsed" src="docs/images/popup.png" />
 </div>
 
 <br />
 
 <div align="center">
-<img width="920" alt="Nolo Blocked Page" src="https://github.com/user-attachments/assets/f84cecac-e714-4a07-a8b1-5785791f6604" />
+<img width="840" alt="Nolo block page with the matched rule and original URL hidden under View details" src="docs/images/blocked.png" />
 </div>
 
 ## Build & Install
