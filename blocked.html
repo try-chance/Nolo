@@ -1,37 +1,35 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>Nolo Blocked</title>
+		<link rel="stylesheet" href="blocked.css" />
+	</head>
 
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Nolo Blocked</title>
-    <link rel="stylesheet" href="blocked.css">
-</head>
+	<body>
+		<main class="card">
+			<h1><img src="icon48.png" alt="" class="title-icon" />此页面已被拦截</h1>
+			<p class="lead">当前规则阻止了这次访问。</p>
 
-<body>
-    <main class="card">
-        <h1><img src="icon48.png" alt="" class="title-icon">此页面已被拦截</h1>
-        <p class="lead">当前规则阻止了这次访问。</p>
+			<details>
+				<summary>查看详情</summary>
+				<div class="details">
+					<div class="detail-card">
+						<span class="label">命中的规则</span>
+						<code id="matchedFilter">加载中...</code>
+					</div>
 
-        <details>
-            <summary>查看详情</summary>
-            <div class="details">
-                <div class="detail-card">
-                    <span class="label">命中的规则</span>
-                    <code id="matchedFilter">加载中...</code>
-                </div>
+					<div class="detail-card">
+						<span class="label">当前被拦截地址</span>
+						<code id="blockedUrl">加载中...</code>
+					</div>
+				</div>
+				<p id="blockedHint" class="hint">正在读取本次拦截的上下文...</p>
+			</details>
+		</main>
 
-                <div class="detail-card">
-                    <span class="label">当前被拦截地址</span>
-                    <code id="blockedUrl">加载中...</code>
-                </div>
-            </div>
-            <p id="blockedHint" class="hint">正在读取本次拦截的上下文...</p>
-        </details>
-    </main>
-
-    <script src="rule-utils.js"></script>
-    <script src="blocked.js"></script>
-</body>
-
+		<script src="rule-utils.js"></script>
+		<script src="blocked.js"></script>
+	</body>
 </html>

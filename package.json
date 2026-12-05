@@ -2,6 +2,13 @@
 	"name": "nolo",
 	"private": true,
 	"scripts": {
+		"fmt": "oxfmt --write .",
+		"fmt:check": "oxfmt --check .",
+		"lint": "oxlint .",
 		"test": "node --test --experimental-test-isolation=none"
+	},
+	"devDependencies": {
+		"oxfmt": "0.81.0",
+		"oxlint": "1.96.0"
 	}
 }
