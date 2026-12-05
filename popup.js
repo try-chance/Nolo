@@ -67,7 +67,7 @@ function getRuleIdFromEventTarget(target) {
 
 // 将用户操作加入串行队列，保证不会并发发送多个修改请求
 function runPopupAction(task) {
-	popupLock = popupLock.catch(() => { }).then(task);
+	popupLock = popupLock.catch(() => {}).then(task);
 	return popupLock;
 }
 
@@ -88,10 +88,7 @@ globalToggle.addEventListener("change", () => {
 			}
 
 			applyState(response.state);
-			setStatus(
-				nextEnabled ? "已开启全局屏蔽" : "已关闭全局屏蔽",
-				"success",
-			);
+			setStatus(nextEnabled ? "已开启全局屏蔽" : "已关闭全局屏蔽", "success");
 		} catch (error) {
 			console.error("[Nolo] Failed to update global toggle", error);
 			globalToggle.checked = !nextEnabled;
@@ -238,10 +235,7 @@ siteList.addEventListener("change", (event) => {
 			}
 
 			applyState(response.state);
-			setStatus(
-				nextEnabled ? "已启用规则" : "已停用规则",
-				"success",
-			);
+			setStatus(nextEnabled ? "已启用规则" : "已停用规则", "success");
 		} catch (error) {
 			console.error("[Nolo] Failed to toggle site", error);
 			await initialize();

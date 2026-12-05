@@ -9,10 +9,7 @@ const blockedHint = document.getElementById("blockedHint");
 
 initialize().catch((error) => {
 	console.error("[Nolo] Initialization failed", error);
-	renderFallback(
-		"页面初始化遇到错误",
-		"未捕获的扩展内部错误导致执行中断。",
-	);
+	renderFallback("页面初始化遇到错误", "未捕获的扩展内部错误导致执行中断。");
 });
 
 // 页面初始化入口，所有未捕获错误均降级到 renderFallback
@@ -47,8 +44,7 @@ async function initialize() {
 		}
 	}
 
-	matchedFilter.textContent =
-		rule?.pattern || rule?.urlFilter || "未找到对应的规则";
+	matchedFilter.textContent = rule?.pattern || rule?.urlFilter || "未找到对应的规则";
 	blockedUrl.textContent = originalUrl || BLOCKED_REQUEST_MISSING_MESSAGE;
 	blockedHint.textContent = requestContext
 		? "原始地址来自 background 记录的最近一次被重定向请求。"

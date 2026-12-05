@@ -126,10 +126,9 @@ function requestRuleSync(reason) {
 
 // 将任务加入全局串行队列，忽略前一个任务的错误（catch 防止队列中断）
 function enqueueWork(task) {
-	workQueue = workQueue.catch(() => { }).then(task);
+	workQueue = workQueue.catch(() => {}).then(task);
 	return workQueue;
 }
-
 
 // 消息路由：处理来自 popup 和 blocked.html 的所有消息
 async function handleMessage(message, sender) {
@@ -275,10 +274,10 @@ async function handleMessage(message, sender) {
 				const rule = state.rules.find((item) => item.id === message.ruleId) ?? null;
 				const site = rule
 					? {
-						id: rule.id,
-						urlFilter: rule.pattern,
-						enabled: rule.enabled,
-					}
+							id: rule.id,
+							urlFilter: rule.pattern,
+							enabled: rule.enabled,
+						}
 					: null;
 				return { ok: true, rule, site };
 			});
@@ -346,7 +345,6 @@ async function applyStateMutation(reason, mutate) {
 		}
 	});
 }
-
 
 // 从 chrome.storage.local 加载配置，有缓存时直接返回
 // forceRefresh=true 用于外部 storage 变更后强制重建缓存
