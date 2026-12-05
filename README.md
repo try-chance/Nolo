@@ -11,7 +11,7 @@ A lightweight Chrome Extension utilizing Declarative Net Request (DNR) to help y
 
 - **Global Toggle**: Quickly turn all blocking rules on or off.
 - **Custom Rules**: Support writing Chrome DNR `urlFilter` rules for blocking and allow-list exceptions.
-- **Block Page Details**: Clearly shows the matched rule and the original blocked URL when you are stopped.
+- **Block Page Details**: Expand “查看详情” on the block page to see the matched rule and the original URL.
 
 ## Preview
 
