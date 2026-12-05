@@ -1,8 +1,9 @@
 const {
 	getRuleActionValidationError,
 	getUrlFilterValidationError,
+	isValidRuleId,
 	normalizeRuleAction,
-	normalizeUrlFilter,
+	normalizeRulePattern,
 } = globalThis.NoloRuleUtils;
 
 // DOM 节点引用
@@ -45,24 +46,14 @@ function setStatus(message = "", type = "") {
 
 // 将最新状态应用到 UI（开关 + 规则列表同步刷新）
 function applyState(state) {
-	globalToggle.checked = Boolean(state?.isGlobalEnabled);
-	renderList(
-		Array.isArray(state?.rules)
-			? state.rules
-			: Array.isArray(state?.blockedSites)
-				? state.blockedSites
-				: [],
-	);
+	globalToggle.checked = state.isGlobalEnabled;
+	renderList(state.rules);
 }
 
 // 从事件目标的 data-rule-id 属性中安全提取 ruleId
 function getRuleIdFromEventTarget(target) {
-	if (!(target instanceof HTMLElement)) {
-		return null;
-	}
-
-	const ruleId = Number(target.dataset.ruleId ?? target.dataset.siteId);
-	return Number.isInteger(ruleId) && ruleId > 0 ? ruleId : null;
+	const ruleId = Number(target.dataset.ruleId);
+	return isValidRuleId(ruleId) ? ruleId : null;
 }
 
 // 将用户操作加入串行队列，保证不会并发发送多个修改请求
@@ -108,7 +99,7 @@ input.addEventListener("keydown", (event) => {
 
 function addRule() {
 	const action = normalizeRuleAction(getSelectedRuleAction());
-	const urlFilter = normalizeUrlFilter(input.value);
+	const urlFilter = normalizeRulePattern(input.value);
 	const actionError = getRuleActionValidationError(action);
 	if (actionError) {
 		setStatus(actionError, "error");
@@ -163,8 +154,8 @@ function renderList(rules) {
 
 	rules.forEach((item) => {
 		const li = document.createElement("li");
-		const action = normalizeRuleAction(item.action) || "redirect";
-		const patternText = item.pattern || item.urlFilter || "";
+		const action = item.action;
+		const patternText = item.pattern;
 
 		const main = document.createElement("div");
 		main.className = "rule-main";
