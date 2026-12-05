@@ -2,8 +2,6 @@ const { isValidRuleId } = globalThis.NoloRuleUtils;
 
 // 无法获取原始地址时的占位文字
 const BLOCKED_REQUEST_MISSING_MESSAGE = "暂时没有拿到本次拦截的原始地址";
-// sessionStorage 缓存键前缀（完整键为 prefix:tabId:ruleId，避免跨规则污染）
-const BLOCKED_PAGE_CACHE_KEY = "blockedPageRequestContext";
 
 const matchedFilter = document.getElementById("matchedFilter");
 const blockedUrl = document.getElementById("blockedUrl");
@@ -28,37 +26,33 @@ async function initialize() {
 		return;
 	}
 
-	const currentTab = await getCurrentTab();
-	const tabId = Number.isInteger(currentTab?.id) && currentTab.id >= 0 ? currentTab.id : null;
 	// 并发获取命中规则信息和被拦截请求上下文，减少串行等待时间
 	const [rule, requestContext] = await Promise.all([
 		findRuleByRuleId(ruleId).catch((error) => {
 			console.warn("[Nolo] findRuleByRuleId error", error);
 			return null;
 		}),
-		tabId !== null
-			? consumeBlockedRequest(tabId).catch((error) => {
-				console.warn("[Nolo] consumeBlockedRequest error", error);
-				return null;
-			})
-			: Promise.resolve(null),
+		consumeBlockedRequest().catch((error) => {
+			console.warn("[Nolo] consumeBlockedRequest error", error);
+			return null;
+		}),
 	]);
-	// 优先使用 background 实时提供的上下文，其次 fallback 到 sessionStorage 缓存
-	// （缓存用于页面刷新场景，此时 background 的「阅后即焚」数据已被清除）
-	const effectiveRequestContext =
-		requestContext || (tabId !== null ? loadCachedRequestContext(tabId, ruleId) : null);
-
-	if (requestContext && tabId !== null) {
-		cacheRequestContext(tabId, ruleId, requestContext);
+	// 刷新或后退时只恢复当前历史条目对应的网址。
+	const originalUrl = requestContext?.requestUrl || history.state?.requestUrl;
+	if (requestContext?.requestUrl) {
+		try {
+			history.replaceState({ requestUrl: requestContext.requestUrl }, "");
+		} catch (error) {
+			console.warn("[Nolo] Failed to save block page details", error);
+		}
 	}
 
 	matchedFilter.textContent =
 		rule?.pattern || rule?.urlFilter || "未找到对应的规则";
-	blockedUrl.textContent =
-		effectiveRequestContext?.requestUrl || BLOCKED_REQUEST_MISSING_MESSAGE;
+	blockedUrl.textContent = originalUrl || BLOCKED_REQUEST_MISSING_MESSAGE;
 	blockedHint.textContent = requestContext
 		? "原始地址来自 background 记录的最近一次被重定向请求。"
-		: effectiveRequestContext
+		: originalUrl
 			? "原始地址来自当前拦截页缓存，刷新页面后仍可继续显示。"
 			: "如果这里没有显示地址，重新触发一次拦截即可刷新上下文。";
 }
@@ -78,10 +72,9 @@ async function findRuleByRuleId(ruleId) {
 }
 
 // 向 background 请求消费一次拦截上下文（阅后即焚，重复请求会返回 null）
-async function consumeBlockedRequest(tabId) {
+async function consumeBlockedRequest() {
 	const response = await sendMessage({
 		type: "CONSUME_BLOCKED_REQUEST",
-		tabId,
 	});
 
 	if (!response?.ok) {
@@ -91,54 +84,11 @@ async function consumeBlockedRequest(tabId) {
 	return response.requestContext || null;
 }
 
-// 获取当前标签页对象，用于提取 tabId
-async function getCurrentTab() {
-	try {
-		return await chrome.tabs.getCurrent();
-	} catch {
-		return null;
-	}
-}
-
 // 初始化失败时的降级渲染，直接展示错误原因
 function renderFallback(filterMessage, hintMessage) {
 	matchedFilter.textContent = filterMessage;
 	blockedUrl.textContent = BLOCKED_REQUEST_MISSING_MESSAGE;
 	blockedHint.textContent = hintMessage;
-}
-
-// 将拦截上下文写入 sessionStorage，键为 tabId:ruleId 复合键
-// 防止同一标签页内不同规则的缓存互相污染
-function cacheRequestContext(tabId, ruleId, requestContext) {
-	if (!requestContext || typeof requestContext.requestUrl !== "string") {
-		return;
-	}
-
-	try {
-		sessionStorage.setItem(
-			`${BLOCKED_PAGE_CACHE_KEY}:${tabId}:${ruleId}`,
-			requestContext.requestUrl,
-		);
-	} catch (error) {
-		console.warn("[Nolo] Failed to cache blocked request context", error);
-	}
-}
-
-// 从 sessionStorage 读取缓存的拦截上下文（刷新页面后的 fallback）
-function loadCachedRequestContext(tabId, ruleId) {
-	try {
-		const requestUrl = sessionStorage.getItem(
-			`${BLOCKED_PAGE_CACHE_KEY}:${tabId}:${ruleId}`,
-		);
-		if (!requestUrl) {
-			return null;
-		}
-
-		return { requestUrl };
-	} catch (error) {
-		console.warn("[Nolo] Failed to read cached blocked request context", error);
-		return null;
-	}
 }
 
 // 将 chrome.runtime.sendMessage 包装为 Promise，统一错误处理

@@ -13,19 +13,21 @@
         <h1><img src="icon48.png" alt="" class="title-icon">此页面已被拦截</h1>
         <p class="lead">当前规则阻止了这次访问。</p>
 
-        <div class="details">
-            <div class="detail-card">
-                <span class="label">命中的规则</span>
-                <code id="matchedFilter">加载中...</code>
-            </div>
+        <details>
+            <summary>查看详情</summary>
+            <div class="details">
+                <div class="detail-card">
+                    <span class="label">命中的规则</span>
+                    <code id="matchedFilter">加载中...</code>
+                </div>
 
-            <div class="detail-card">
-                <span class="label">当前被拦截地址</span>
-                <code id="blockedUrl">加载中...</code>
+                <div class="detail-card">
+                    <span class="label">当前被拦截地址</span>
+                    <code id="blockedUrl">加载中...</code>
+                </div>
             </div>
-        </div>
-
-        <p id="blockedHint" class="hint">正在读取本次拦截的上下文...</p>
+            <p id="blockedHint" class="hint">正在读取本次拦截的上下文...</p>
+        </details>
     </main>
 
     <script src="rule-utils.js"></script>
