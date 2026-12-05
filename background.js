@@ -27,7 +27,7 @@ let internalStorageWriteCount = 0;
 
 // 导航进行中的暂存 Map：tabId → 原始请求 URL（onBeforeNavigate 写入，等待确认）
 const pendingNavigationsByTab = new Map();
-// 已确认命中拦截的上下文 Map：tabId → { requestUrl, matchedAt }（供 blocked.html 单次消费）
+// 只把已确认的原网址交给这一次导航生成的拦截文档。
 const confirmedContextByTab = new Map();
 
 // 扩展安装或更新时，强制从 storage 重新加载配置并同步 DNR 规则
@@ -87,7 +87,7 @@ chrome.webNavigation.onCommitted.addListener((details) => {
 	if (originalUrl) {
 		confirmedContextByTab.set(details.tabId, {
 			requestUrl: originalUrl,
-			matchedAt: Date.now(),
+			documentId: details.documentId,
 		});
 	}
 });
@@ -132,7 +132,7 @@ function enqueueWork(task) {
 
 
 // 消息路由：处理来自 popup 和 blocked.html 的所有消息
-async function handleMessage(message) {
+async function handleMessage(message, sender) {
 	switch (message?.type) {
 		case "GET_STATE": {
 			return enqueueWork(async () => {
@@ -252,18 +252,15 @@ async function handleMessage(message) {
 			});
 		}
 
-		// 从 confirmed Map 中「阅后即焚」地读取拦截上下文（保证数据只被消费一次）
+		// 发送方信息来自 Chrome，同一标签页内的其他文档不能取走这次记录。
 		case "CONSUME_BLOCKED_REQUEST": {
-			if (!Number.isInteger(message.tabId) || message.tabId < 0) {
-				return {
-					ok: false,
-					error: "无效的标签页 ID",
-				};
+			const tabId = sender.tab?.id;
+			const context = confirmedContextByTab.get(tabId);
+			if (!context || context.documentId !== sender.documentId) {
+				return { ok: true, requestContext: null };
 			}
-
-			const context = confirmedContextByTab.get(message.tabId) ?? null;
-			confirmedContextByTab.delete(message.tabId);
-			return { ok: true, requestContext: context };
+			confirmedContextByTab.delete(tabId);
+			return { ok: true, requestContext: { requestUrl: context.requestUrl } };
 		}
 
 		// 通过 background 的状态缓存按 ruleId 查找规则，避免直接读取 storage
