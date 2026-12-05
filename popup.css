@@ -200,8 +200,20 @@ ul {
 	overflow-y: auto;
 }
 
-ul:empty {
+.saved-rules:has(ul:empty) {
 	display: none;
+}
+
+.saved-rules summary {
+	width: fit-content;
+	padding-block: 4px;
+	color: var(--text-strong);
+	font-size: 13px;
+	cursor: pointer;
+}
+
+.saved-rules[open] ul {
+	margin-top: 8px;
 }
 
 li {
