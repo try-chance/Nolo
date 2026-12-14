@@ -9,7 +9,7 @@
 		"test": "node --test --experimental-test-isolation=none"
 	},
 	"devDependencies": {
-		"oxfmt": "0.81.0",
-		"oxlint": "1.96.0"
+		"oxfmt": "0.82.0",
+		"oxlint": "1.97.0"
 	}
 }
