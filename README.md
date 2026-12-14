@@ -27,3 +27,7 @@ Load the folder as an unpacked extension in your Chromium-based browser (Extensi
 ## Development
 
 Run `npm ci` to install the development tools. Use `npm run fmt` to format files, `npm run fmt:check` to check formatting, `npm run lint` to check JavaScript, and `npm test` to run the tests.
+
+## License
+
+Nolo is licensed under the [MIT License](LICENSE).

@@ -1,6 +1,7 @@
 {
 	"name": "nolo",
 	"private": true,
+	"license": "MIT",
 	"scripts": {
 		"fmt": "oxfmt --write .",
 		"fmt:check": "oxfmt --check .",
