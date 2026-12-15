@@ -155,35 +155,42 @@
 		return JSON.stringify(left) === JSON.stringify(right);
 	}
 
-	function buildDynamicRules(state, blockedPagePath = "/blocked.html") {
-		if (!state.isGlobalEnabled) {
-			return [];
+	function* activeRules(state) {
+		if (!state.isGlobalEnabled) return;
+		for (const rule of state.rules) {
+			if (rule.enabled) yield rule;
 		}
+	}
 
-		return state.rules
-			.filter((rule) => rule.enabled)
-			.map((rule) => {
-				const action =
-					rule.action === RULE_ACTIONS.ALLOW
-						? { type: RULE_ACTIONS.ALLOW }
-						: {
-								type: RULE_ACTIONS.REDIRECT,
-								redirect: {
-									extensionPath: `${blockedPagePath}?ruleId=${rule.id}`,
-								},
-							};
+	function hasActiveRedirect(state) {
+		for (const rule of activeRules(state)) {
+			if (rule.action === RULE_ACTIONS.REDIRECT) return true;
+		}
+		return false;
+	}
 
-				return {
-					id: rule.id,
-					priority:
-						rule.action === RULE_ACTIONS.ALLOW ? ALLOW_RULE_PRIORITY : REDIRECT_RULE_PRIORITY,
-					action,
-					condition: {
-						[rule.patternType]: rule.pattern,
-						resourceTypes: ["main_frame"],
-					},
-				};
-			});
+	function buildDynamicRules(state, blockedPagePath = "/blocked.html") {
+		return Array.from(activeRules(state), (rule) => {
+			const action =
+				rule.action === RULE_ACTIONS.ALLOW
+					? { type: RULE_ACTIONS.ALLOW }
+					: {
+							type: RULE_ACTIONS.REDIRECT,
+							redirect: {
+								extensionPath: `${blockedPagePath}?ruleId=${rule.id}`,
+							},
+						};
+
+			return {
+				id: rule.id,
+				priority: rule.action === RULE_ACTIONS.ALLOW ? ALLOW_RULE_PRIORITY : REDIRECT_RULE_PRIORITY,
+				action,
+				condition: {
+					[rule.patternType]: rule.pattern,
+					resourceTypes: ["main_frame"],
+				},
+			};
+		});
 	}
 
 	const api = {
@@ -193,6 +200,7 @@
 		getRuleActionValidationError,
 		getRuleValidationError,
 		getUrlFilterValidationError,
+		hasActiveRedirect,
 		isValidRuleId,
 		normalizePatternType,
 		normalizeRuleAction,

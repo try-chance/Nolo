@@ -4,6 +4,7 @@ const {
 	areStatesEqual,
 	buildDynamicRules,
 	getRuleValidationError,
+	hasActiveRedirect,
 	isValidRuleId,
 	normalizePatternType,
 	normalizeRuleAction,
@@ -23,9 +24,8 @@ let workQueue = Promise.resolve();
 // 记录本轮由内部发起的 storage 写入次数，用于屏蔽 storage.onChanged 的自反馈
 let internalStorageWriteCount = 0;
 
-// 导航进行中的暂存 Map：tabId → 原始请求 URL（onBeforeNavigate 写入，等待确认）
+// 导航提交前区分原网址和重定向目标，提交后仅保留当前拦截文档的记录。
 const pendingNavigationsByTab = new Map();
-// 只把已确认的原网址交给这一次导航生成的拦截文档。
 const confirmedContextByTab = new Map();
 
 // 扩展安装或更新时，强制从 storage 重新加载配置并同步 DNR 规则
@@ -61,39 +61,73 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 	});
 });
 
-// 阶段一：导航开始时捕获原始 URL，存入 pending Map
-// 此时 DNR 规则尚未执行，可以拿到真实目标地址
-chrome.webNavigation.onBeforeNavigate.addListener((details) => {
-	if (details.frameId !== 0) return; // 只关注主框架
-	if (details.url.startsWith(BLOCKED_PAGE_URL_PREFIX)) return; // 忽略跳转到 blocked.html 本身
-	pendingNavigationsByTab.set(details.tabId, details.url);
-});
-
-// 阶段二：导航提交后检查是否落到 blocked.html
-// 若是，则将原始 URL 从 pending 提升至 confirmed，供 blocked.js 消费
-// 若否，则清理 pending 中的过期记录
-chrome.webNavigation.onCommitted.addListener((details) => {
-	if (details.frameId !== 0) return;
-	if (!details.url.startsWith(BLOCKED_PAGE_URL_PREFIX)) {
-		// 用户导航到非拦截页：同时清理 pending 和 confirmed，防止残留条目泄漏内存
-		pendingNavigationsByTab.delete(details.tabId);
-		confirmedContextByTab.delete(details.tabId);
-		return;
+function cacheState(state) {
+	stateCache = state;
+	if (!hasActiveRedirect(state)) {
+		pendingNavigationsByTab.clear();
+		confirmedContextByTab.clear();
 	}
-	const originalUrl = pendingNavigationsByTab.get(details.tabId);
-	pendingNavigationsByTab.delete(details.tabId);
-	if (originalUrl) {
-		confirmedContextByTab.set(details.tabId, {
-			requestUrl: originalUrl,
-			documentId: details.documentId,
-		});
-	}
-});
+}
 
-// 标签页关闭时同步清理两个 Map，防止内存泄漏
-chrome.tabs.onRemoved.addListener((tabId) => {
+function clearTabNavigation(tabId) {
 	pendingNavigationsByTab.delete(tabId);
 	confirmedContextByTab.delete(tabId);
+}
+
+// 导航与规则变更共用队列，保证冷启动时先取得配置，再按事件顺序处理。
+function onMainFrame(event, handle) {
+	event.addListener((details) => {
+		if (details.frameId !== 0) return;
+		// 已暂停时，连排队的任务也不应持有网址。
+		const snapshot = stateCache;
+		if (snapshot && !hasActiveRedirect(snapshot)) return;
+		enqueueWork(async () => {
+			const state = await loadStateFromStorage();
+			if (state !== snapshot && !hasActiveRedirect(state)) return;
+			return handle(details);
+		}).catch((error) => {
+			console.error("[Nolo] Failed to process navigation", error);
+		});
+	});
+}
+
+onMainFrame(chrome.webNavigation.onBeforeNavigate, ({ tabId, url }) => {
+	const pending = pendingNavigationsByTab.get(tabId);
+	if (url.startsWith(BLOCKED_PAGE_URL_PREFIX)) {
+		// 重定向也可能触发导航开始事件。保留原网址，按最新目标识别失败事件。
+		if (pending) pending.blockedUrl = url;
+		return;
+	}
+	pendingNavigationsByTab.set(tabId, { requestUrl: url, overlapping: Boolean(pending) });
+});
+
+onMainFrame(chrome.webNavigation.onCommitted, ({ tabId, url, documentId }) => {
+	const pending = pendingNavigationsByTab.get(tabId);
+	clearTabNavigation(tabId);
+	if (pending && url.startsWith(BLOCKED_PAGE_URL_PREFIX)) {
+		confirmedContextByTab.set(tabId, { requestUrl: pending.requestUrl, documentId });
+	}
+});
+
+onMainFrame(chrome.webNavigation.onErrorOccurred, async ({ tabId, url, documentId }) => {
+	if (documentId && confirmedContextByTab.get(tabId)?.documentId === documentId) {
+		confirmedContextByTab.delete(tabId);
+		return;
+	}
+	const pending = pendingNavigationsByTab.get(tabId);
+	if (!pending) return;
+	if (pending.blockedUrl) {
+		if (url !== pending.blockedUrl) return;
+	} else if (pending.overlapping) {
+		// 服务器重定向失败只报告最终 URL。仅在导航重叠时向浏览器确认新请求是否仍有效。
+		const tab = await chrome.tabs.get(tabId).catch(() => null);
+		if (tab?.pendingUrl || tab?.url?.startsWith(BLOCKED_PAGE_URL_PREFIX)) return;
+	}
+	pendingNavigationsByTab.delete(tabId);
+});
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+	enqueueWork(() => clearTabNavigation(tabId));
 });
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -250,15 +284,16 @@ async function handleMessage(message, sender) {
 		}
 
 		// 发送方信息来自 Chrome，同一标签页内的其他文档不能取走这次记录。
-		case "CONSUME_BLOCKED_REQUEST": {
-			const tabId = sender.tab?.id;
-			const context = confirmedContextByTab.get(tabId);
-			if (!context || context.documentId !== sender.documentId) {
-				return { ok: true, requestContext: null };
-			}
-			confirmedContextByTab.delete(tabId);
-			return { ok: true, requestContext: { requestUrl: context.requestUrl } };
-		}
+		case "CONSUME_BLOCKED_REQUEST":
+			return enqueueWork(() => {
+				const tabId = sender.tab?.id;
+				const context = confirmedContextByTab.get(tabId);
+				if (!context || context.documentId !== sender.documentId) {
+					return { ok: true, requestContext: null };
+				}
+				confirmedContextByTab.delete(tabId);
+				return { ok: true, requestContext: { requestUrl: context.requestUrl } };
+			});
 
 		// 通过 background 的状态缓存按 ruleId 查找规则，避免直接读取 storage
 		case "GET_RULE_BY_ID":
@@ -313,15 +348,16 @@ async function applyStateMutation(reason, mutate) {
 
 		try {
 			await syncRulesForState(nextState, reason);
-			stateCache = nextState;
+			// DNR 已生效，写入期间到达的导航应排队等待结果，不能沿用旧开关。
+			stateCache = null;
 			await persistState(nextState);
+			cacheState(nextState);
 
 			return {
 				ok: true,
 				state: serializeState(nextState),
 			};
 		} catch (error) {
-			stateCache = currentState;
 			console.error("[Nolo] Failed to apply state mutation", {
 				reason,
 				error,
@@ -352,7 +388,7 @@ async function loadStateFromStorage(forceRefresh = false) {
 	}
 
 	const data = await chrome.storage.local.get(STORAGE_KEYS);
-	stateCache = normalizeState(data);
+	cacheState(normalizeState(data));
 	return stateCache;
 }
 
