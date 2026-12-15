@@ -17,7 +17,7 @@ Select **导入规则** to merge a backup. Nolo skips duplicates, keeps existing
 ## Preview
 
 <div align="center">
-<img width="360" alt="Nolo popup with the add-rule field visible and saved rules collapsed" src="docs/images/popup.png" />
+<img width="360" alt="Nolo popup with saved rules expanded, showing the import and export buttons above the block and allow rules" src="docs/images/popup.png" />
 </div>
 
 <br />
