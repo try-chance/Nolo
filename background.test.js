@@ -59,6 +59,7 @@ function startWorker(state = { rules: [block] }, tab = {}) {
 		send,
 		changeStorage,
 		storage: chrome.storage.local,
+		dnr: chrome.declarativeNetRequest,
 		errors,
 		navigate(type, url, details = {}) {
 			listeners[type]({ tabId: 1, frameId: 0, url, ...details });
@@ -89,6 +90,96 @@ for (const [name, state] of [
 		changeStorage({ rules: [block] });
 		navigate("commit", blocked, { documentId: "block" });
 		assert.equal(await consume(), null);
+	});
+}
+
+const exception = {
+	action: "allow",
+	patternType: "urlFilter",
+	pattern: "||example.com/docs/",
+	enabled: true,
+};
+
+function importMessage(...rules) {
+	return { type: "IMPORT_RULES", text: JSON.stringify({ version: 1, rules }) };
+}
+
+test("import commits one batch and duplicate or empty imports do not write again", async () => {
+	const { send, dnr, storage } = startWorker();
+	const updates = [];
+	dnr.updateDynamicRules = async (update) => updates.push(update);
+	const save = test.mock.fn(storage.set);
+	storage.set = save;
+	const input = importMessage(exception, exception, {
+		...exception,
+		pattern: "||example.com/help/",
+	});
+	const first = await send(input);
+	assert.equal(first.ok, true);
+	assert.equal(first.added, 2);
+	assert.equal(first.skipped, 1);
+	assert.equal(updates.length, 1);
+	assert.deepEqual(
+		updates[0].addRules.map((rule) => rule.id),
+		[1, 2, 3],
+	);
+	assert.equal((await storage.get()).rules.length, 3);
+	const again = await send(input);
+	assert.equal(again.added, 0);
+	assert.equal(again.skipped, 3);
+	assert.equal((await send(importMessage())).added, 0);
+	assert.equal(save.mock.callCount(), 1);
+	assert.equal(updates.length, 1);
+	assert.equal((await send({ ...exception, type: "ADD_RULE" })).ok, false);
+});
+
+test("invalid input never sends a partial change to Chrome or storage", async () => {
+	const { send, storage, dnr } = startWorker();
+	const before = await send({ type: "GET_STATE" });
+	storage.set = test.mock.fn(storage.set);
+	dnr.updateDynamicRules = test.mock.fn();
+	const result = await send(importMessage(exception, { ...exception, enabled: 1 }));
+	assert.equal(result.ok, false);
+	assert.match(result.error, /第 2 条/);
+	assert.equal((await send({ type: "IMPORT_RULES", text: "{" })).ok, false);
+	assert.equal(storage.set.mock.callCount(), 0);
+	assert.equal(dnr.updateDynamicRules.mock.callCount(), 0);
+	assert.deepEqual(await send({ type: "GET_STATE" }), before);
+});
+
+test("paused import validates disabled regexes and keeps the global switch off", async () => {
+	const { send, dnr } = startWorker({ rules: [block], isGlobalEnabled: false });
+	dnr.isRegexSupported = async ({ regex }) => ({ isSupported: regex !== "[" });
+	dnr.updateDynamicRules = test.mock.fn();
+	const regex = { ...exception, patternType: "regexFilter", enabled: false, pattern: "[" };
+	assert.equal((await send(importMessage(exception, regex))).ok, false);
+	const result = await send(importMessage({ ...regex, pattern: "example" }));
+	assert.equal(result.ok, true);
+	assert.equal(result.state.isGlobalEnabled, false);
+	assert.equal(result.state.rules.length, 2);
+	assert.equal(result.state.rules[1].enabled, false);
+	assert.equal(dnr.updateDynamicRules.mock.callCount(), 0);
+});
+
+for (const failure of ["storage", "DNR"]) {
+	test(`a failed ${failure} update preserves local and active rules on import`, async () => {
+		const { send, storage, dnr } = startWorker();
+		const before = await send({ type: "GET_STATE" });
+		let active = ruleUtils.buildDynamicRules(before.state);
+		const originalRules = active;
+		dnr.getDynamicRules = async () => active;
+		dnr.updateDynamicRules = async ({ addRules }) => {
+			if (failure === "DNR" && addRules.length > 1) throw new Error("Rejected");
+			active = addRules;
+		};
+		if (failure === "storage")
+			storage.set = async () => {
+				throw new Error("Write failed");
+			};
+		assert.equal((await send(importMessage(exception))).ok, false);
+		assert.deepEqual(await send({ type: "GET_STATE" }), before);
+		assert.deepEqual(active, originalRules);
+		assert.deepEqual((await storage.get()).rules, [block]);
 	});
 }
 

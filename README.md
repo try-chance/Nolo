@@ -8,6 +8,12 @@ Nolo is a Chrome extension for pages you’d rather stop visiting. Add a rule on
 2. Expand **管理已有规则** (Manage saved rules) to enable, disable, or delete a rule. The list stays collapsed when you open the popup. Use the switch at the top to pause or resume all rules at once.
 3. If a page is blocked unexpectedly, expand **查看详情** (View details) on the block page to see the matched rule and original URL.
 
+## Rule backups
+
+Open **管理已有规则** and select **导出规则** to save all rules, including disabled ones, to `nolo-backup.json`. The file contains rule patterns in plain text. Keep it private.
+
+Select **导入规则** to merge a backup. Nolo skips duplicates, keeps existing rules and their enabled states, and leaves the global switch unchanged. An invalid backup is rejected in full.
+
 ## Preview
 
 <div align="center">

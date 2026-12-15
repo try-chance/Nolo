@@ -9,6 +9,7 @@
 	});
 	const REDIRECT_RULE_PRIORITY = 10;
 	const ALLOW_RULE_PRIORITY = 100;
+	const BACKUP_VERSION = 1;
 
 	function normalizeRulePattern(value) {
 		return String(value || "").trim();
@@ -155,6 +156,65 @@
 		return JSON.stringify(left) === JSON.stringify(right);
 	}
 
+	function exportRuleBackup(rules) {
+		const backup = rules.map(({ action, patternType, pattern, enabled }) => ({
+			action,
+			patternType,
+			pattern,
+			enabled,
+		}));
+		return JSON.stringify({ version: BACKUP_VERSION, rules: backup }, null, 2);
+	}
+
+	function parseRuleBackup(text) {
+		let backup;
+		try {
+			backup = JSON.parse(text);
+		} catch {
+			throw new Error("无法解析 JSON，请选择 Nolo 备份文件");
+		}
+		if (backup?.version !== BACKUP_VERSION || !Array.isArray(backup.rules)) {
+			throw new Error("不支持的备份格式或版本");
+		}
+
+		return backup.rules.map((item, index) => {
+			if (
+				typeof item?.action !== "string" ||
+				typeof item.patternType !== "string" ||
+				typeof item.pattern !== "string" ||
+				typeof item.enabled !== "boolean"
+			) {
+				throw new Error(`第 ${index + 1} 条规则的字段缺失或类型错误`);
+			}
+			const rule = {
+				action: normalizeRuleAction(item.action),
+				patternType: normalizePatternType(item.patternType),
+				pattern: normalizeRulePattern(item.pattern),
+				enabled: item.enabled,
+			};
+			const error = getRuleValidationError(rule);
+			if (error) throw new Error(`第 ${index + 1} 条规则：${error}`);
+			return rule;
+		});
+	}
+
+	function ruleKey({ action, patternType, pattern }) {
+		return JSON.stringify([action, patternType, pattern]);
+	}
+
+	function mergeRules(state, incoming) {
+		const seen = new Set(state.rules.map(ruleKey));
+		const rules = [...state.rules];
+		let nextRuleId = state.nextRuleId;
+		for (const rule of incoming) {
+			const key = ruleKey(rule);
+			if (seen.has(key)) continue;
+			seen.add(key);
+			rules.push({ ...rule, id: nextRuleId++ });
+		}
+		return { ...state, rules, nextRuleId };
+	}
+
 	function* activeRules(state) {
 		if (!state.isGlobalEnabled) return;
 		for (const rule of state.rules) {
@@ -196,16 +256,19 @@
 	const api = {
 		areStatesEqual,
 		buildDynamicRules,
+		exportRuleBackup,
 		getPatternValidationError,
 		getRuleActionValidationError,
 		getRuleValidationError,
 		getUrlFilterValidationError,
 		hasActiveRedirect,
 		isValidRuleId,
+		mergeRules,
 		normalizePatternType,
 		normalizeRuleAction,
 		normalizeRulePattern,
 		normalizeState,
+		parseRuleBackup,
 		serializeState,
 		PATTERN_TYPES,
 		RULE_ACTIONS,

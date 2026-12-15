@@ -1,4 +1,5 @@
 const {
+	exportRuleBackup,
 	getRuleActionValidationError,
 	getUrlFilterValidationError,
 	isValidRuleId,
@@ -13,11 +14,13 @@ const input = document.getElementById("siteInput");
 const addBtn = document.getElementById("addBtn");
 const siteList = document.getElementById("siteList");
 const statusMessage = document.getElementById("statusMessage");
+const backupFile = document.getElementById("backupFile");
+const exportButton = document.getElementById("exportRules");
 
 // Popup 内的串行任务锁，防止用户快速连点发出并发请求
 let popupLock = Promise.resolve();
 
-initialize();
+runPopupAction(initialize);
 
 // 页面初始化：从 background 拉取最新配置并渲染列表
 async function initialize() {
@@ -47,6 +50,7 @@ function setStatus(message = "", type = "") {
 // 将最新状态应用到 UI（开关 + 规则列表同步刷新）
 function applyState(state) {
 	globalToggle.checked = state.isGlobalEnabled;
+	exportButton.disabled = state.rules.length === 0;
 	renderList(state.rules);
 }
 
@@ -87,6 +91,48 @@ globalToggle.addEventListener("change", () => {
 		}
 	});
 });
+
+document.getElementById("importRules").onclick = () => backupFile.click();
+
+backupFile.addEventListener("change", () => {
+	const file = backupFile.files[0];
+	if (!file) return;
+	backupFile.value = "";
+	runPopupAction(async () => {
+		try {
+			const response = await sendMessage({ type: "IMPORT_RULES", text: await file.text() });
+			if (!response.ok) {
+				setStatus(response.error, "error");
+				return;
+			}
+			applyState(response.state);
+			setStatus(`已导入 ${response.added} 条规则，跳过 ${response.skipped} 条重复规则`, "success");
+		} catch {
+			setStatus("导入失败，请检查备份文件后重试", "error");
+		}
+	});
+});
+
+exportButton.onclick = () => {
+	runPopupAction(async () => {
+		try {
+			const response = await sendMessage({ type: "GET_STATE" });
+			if (!response.ok) {
+				setStatus(response.error, "error");
+				return;
+			}
+			const data = exportRuleBackup(response.state.rules);
+			const link = document.createElement("a");
+			link.download = "nolo-backup.json";
+			link.href = URL.createObjectURL(new Blob([data], { type: "application/json" }));
+			link.click();
+			setTimeout(() => URL.revokeObjectURL(link.href), 0);
+			setStatus("已发起备份下载", "success");
+		} catch {
+			setStatus("导出失败，请重试", "error");
+		}
+	});
+};
 
 addBtn.onclick = addRule;
 

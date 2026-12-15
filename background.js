@@ -6,10 +6,13 @@ const {
 	getRuleValidationError,
 	hasActiveRedirect,
 	isValidRuleId,
+	mergeRules,
 	normalizePatternType,
 	normalizeRuleAction,
 	normalizeRulePattern,
 	normalizeState,
+	parseRuleBackup,
+	PATTERN_TYPES,
 	serializeState,
 	STORAGE_KEYS,
 } = globalThis.NoloRuleUtils;
@@ -135,7 +138,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 		.then(sendResponse)
 		.catch((error) => {
 			console.error("[Nolo] Message handling failed", {
-				message,
+				type: message?.type,
 				error,
 			});
 			sendResponse({
@@ -175,11 +178,13 @@ async function handleMessage(message, sender) {
 			});
 		}
 
+		case "IMPORT_RULES":
+			return importRules(message.text);
+
 		case "ADD_RULE":
 		case "ADD_SITE":
 			return applyStateMutation("message.addRule", (state) => {
 				const rule = {
-					id: state.nextRuleId,
 					action: normalizeRuleAction(message.action ?? "redirect"),
 					patternType: normalizePatternType(message.patternType ?? "urlFilter"),
 					pattern: normalizeRulePattern(message.pattern ?? message.urlFilter),
@@ -190,22 +195,11 @@ async function handleMessage(message, sender) {
 					throw new Error(validationError);
 				}
 
-				const exists = state.rules.some((existingRule) => {
-					return (
-						existingRule.action === rule.action &&
-						existingRule.patternType === rule.patternType &&
-						existingRule.pattern === rule.pattern
-					);
-				});
-				if (exists) {
+				const next = mergeRules(state, [rule]);
+				if (next.rules.length === state.rules.length) {
 					throw new Error("这条规则已经存在");
 				}
-
-				return {
-					...state,
-					rules: [...state.rules, rule],
-					nextRuleId: state.nextRuleId + 1,
-				};
+				return next;
 			});
 
 		case "SET_GLOBAL_ENABLED":
@@ -322,6 +316,32 @@ async function handleMessage(message, sender) {
 				error: "未知消息类型",
 			};
 	}
+}
+
+async function importRules(text) {
+	let rules;
+	try {
+		rules = parseRuleBackup(text);
+	} catch (error) {
+		return { ok: false, error: error.message };
+	}
+	// 暂停或停用的正则不会提交给 DNR，导入时也要验证它们。
+	for (const [index, rule] of rules.entries()) {
+		if (rule.patternType !== PATTERN_TYPES.REGEX_FILTER) continue;
+		const { isSupported } = await chrome.declarativeNetRequest.isRegexSupported({
+			regex: rule.pattern,
+			isCaseSensitive: false,
+		});
+		if (!isSupported) return { ok: false, error: `第 ${index + 1} 条规则的正则表达式不受支持` };
+	}
+
+	let added;
+	const result = await applyStateMutation("message.importRules", (state) => {
+		const next = mergeRules(state, rules);
+		added = next.rules.length - state.rules.length;
+		return next;
+	});
+	return result.ok ? { ...result, added, skipped: rules.length - added } : result;
 }
 
 // 对状态进行可回滚的安全变更：先同步 DNR 规则，再持久化，失败时回滚

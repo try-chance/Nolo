@@ -4,14 +4,97 @@ const assert = require("node:assert/strict");
 const {
 	areStatesEqual,
 	buildDynamicRules,
+	exportRuleBackup,
 	getRuleActionValidationError,
 	getUrlFilterValidationError,
 	isValidRuleId,
+	mergeRules,
 	normalizeRuleAction,
 	normalizeRulePattern,
 	normalizeState,
+	parseRuleBackup,
 	serializeState,
 } = require("./rule-utils.js");
+
+const redirect = {
+	action: "redirect",
+	patternType: "urlFilter",
+	pattern: "||example.com/",
+	enabled: true,
+};
+const allow = { ...redirect, action: "allow", enabled: false };
+
+test("backups contain only portable rule fields and restore disabled exceptions", () => {
+	const text = exportRuleBackup([
+		{ ...redirect, id: 47, requestUrl: "https://example.com/private" },
+		{ ...allow, id: 51 },
+	]);
+	assert.deepEqual(JSON.parse(text), { version: 1, rules: [redirect, allow] });
+	const restored = mergeRules(normalizeState({}), parseRuleBackup(text));
+	assert.deepEqual(restored.rules, [
+		{ ...redirect, id: 1 },
+		{ ...allow, id: 2 },
+	]);
+});
+
+test("merging preserves local choices, ignores foreign ids and skips duplicate rows", () => {
+	const local = { ...redirect, id: 3, enabled: false };
+	const state = normalizeState({ rules: [local], nextRuleId: 12, isGlobalEnabled: false });
+	const backup = {
+		version: 1,
+		isGlobalEnabled: true,
+		nextRuleId: 999,
+		rules: [
+			{ ...redirect, pattern: " ||example.com/ " },
+			{ ...allow, id: 3 },
+			{ ...allow, enabled: true },
+		],
+	};
+	const incoming = parseRuleBackup(JSON.stringify(backup));
+	const merged = mergeRules(state, incoming);
+	const expected = {
+		rules: [local, { ...allow, id: 12 }],
+		nextRuleId: 13,
+		isGlobalEnabled: false,
+	};
+	assert.deepEqual(merged, expected);
+	assert.deepEqual(mergeRules(merged, incoming), expected);
+	assert.deepEqual(state.rules, [local]);
+});
+
+test("a rule's match type is part of its identity", () => {
+	const plain = { ...redirect, pattern: "example" };
+	const regex = { ...plain, patternType: "regexFilter" };
+	const merged = mergeRules(normalizeState({}), [plain, regex]);
+	assert.deepEqual(merged.rules, [
+		{ ...plain, id: 1 },
+		{ ...regex, id: 2 },
+	]);
+});
+
+test("rejects malformed JSON, unknown versions and invalid backup structures", () => {
+	for (const input of ["{", "null", "[]", '{"version":2,"rules":[]}', '{"version":1,"rules":{}}']) {
+		assert.throws(() => parseRuleBackup(input), /JSON|备份/);
+	}
+});
+
+test("rejects the entire backup and identifies the invalid row without echoing its contents", () => {
+	for (const bad of [
+		null,
+		{},
+		{ ...redirect, action: ["allow"] },
+		{ ...redirect, action: "block" },
+		{ ...redirect, enabled: "false" },
+		{ ...redirect, patternType: "unknown" },
+		{ ...redirect, pattern: 42 },
+		{ ...redirect, pattern: "bad private pattern" },
+	]) {
+		assert.throws(
+			() => parseRuleBackup(JSON.stringify({ version: 1, rules: [redirect, bad] })),
+			(error) => error.message.includes("第 2 条") && !error.message.includes("private"),
+		);
+	}
+});
 
 test("normalize helpers trim values and validate rule actions", () => {
 	assert.equal(normalizeRulePattern(undefined), "");

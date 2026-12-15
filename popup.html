@@ -47,6 +47,11 @@
 
 			<details class="saved-rules">
 				<summary>管理已有规则</summary>
+				<div class="rule-backup">
+					<button type="button" id="importRules">导入规则</button>
+					<input type="file" id="backupFile" accept=".json,application/json" hidden />
+					<button type="button" id="exportRules" disabled>导出规则</button>
+				</div>
 				<ul id="siteList"></ul>
 			</details>
 		</div>
